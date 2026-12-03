@@ -10,7 +10,6 @@
     --control-line: #868686;
     --brand-ink: #785c50;
     --brand-hover: #61493e;
-    --brand-mark: #b0946e;
     --accent: #496571;
     --accent-hover: #354f5b;
     --accent-muted: #e8eff1;
@@ -22,6 +21,7 @@
     --radius-control: 8px;
     --radius-panel: 14px;
     --font: system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", SimSun, Georgia, serif;
 }
 body { margin: 0; font: 14px/1.55 var(--font); color: var(--ink); background: var(--surface); }
 button, input, select { font: inherit; }
@@ -42,14 +42,11 @@ a { color: inherit; text-underline-offset: .17em; }
 
 /* Operations workspace. The list stays beside the item it controls. */
 .work-shell { width: min(calc(100% - 64px), 1216px); margin-inline: auto; }
-.workbar, .catalog-header { background: var(--surface); color: var(--brand-ink); border-bottom: 1px solid var(--line); }
-.workbar-inner { min-height: 56px; display: flex; align-items: center; gap: 14px; }
-.work-wordmark { color: inherit; font-size: 16px; font-weight: 690; text-decoration: none; white-space: nowrap; }
-.work-wordmark > span:last-child { margin-left: .25em; font-weight: 550; }
-.work-mark { color: var(--brand-mark); margin-right: 8px; font-size: 17px; }
-.workbar-title { color: var(--muted); font-size: 13px; margin: 0; font-weight: 500; }
-.work-exit { margin-left: auto; white-space: nowrap; color: var(--accent); font-size: 13px; }
-.work-exit span { margin-left: .2em; }
+.display-title { font-family: var(--font-display); font-weight: 700; }
+.work-intro { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 36px 7px; }
+.work-intro h1 { margin: 0; font-size: clamp(24px, 3vw, 33px); line-height: 1.26; }
+.work-exit { color: var(--accent); font-size: 13px; white-space: nowrap; }
+.work-exit span { margin-left: .15em; }
 .work-toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 14px; }
 .work-tabs { display: flex; align-self: stretch; gap: 21px; }
 .work-tabs button {
@@ -67,7 +64,7 @@ a { color: inherit; text-underline-offset: .17em; }
 .primary-button:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
 .work-split {
     display: grid; grid-template-columns: minmax(235px, 31%) minmax(0, 1fr);
-    min-height: min(690px, calc(100vh - 170px)); border: 1px solid var(--line);
+    min-height: min(690px, calc(100vh - 190px)); border: 1px solid var(--line);
     border-radius: var(--radius-panel);
 }
 .work-list {
@@ -164,7 +161,7 @@ a { color: inherit; text-underline-offset: .17em; }
 }
 @media (max-width: 700px) {
     .work-shell { width: calc(100% - 32px); }
-    .workbar-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .work-intro { padding-block: 24px 4px; }
     .work-toolbar { min-height: 55px; gap: 8px; }
     .work-tabs { gap: 11px; }
     .work-split { display: block; min-height: 0; }
@@ -181,14 +178,10 @@ a { color: inherit; text-underline-offset: .17em; }
 
 /* Public catalog: flat, stable sections whose feed URLs work without JavaScript. */
 .catalog-shell { width: min(calc(100% - 64px), 1000px); margin-inline: auto; }
-.catalog-brandline { min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.catalog-brand { text-decoration: none; font-weight: 690; font-size: 16px; }
-.catalog-brand span { color: var(--brand-mark); margin-right: 5px; }
-.catalog-repo { color: var(--accent); font-size: 13px; }
-.catalog-intro { display: flex; justify-content: space-between; align-items: end; gap: 14px; margin: 38px 0 23px; }
-.catalog-context { margin: 0 0 4px; color: var(--brand-ink); font-size: 13px; font-weight: 640; }
+.catalog-intro { display: flex; justify-content: space-between; align-items: end; gap: 14px; margin: 53px 0 24px; }
+.catalog-context { margin: 0 0 8px; color: var(--brand-ink); font-size: 13px; font-weight: 640; }
 .catalog-intro h1 {
-    font-size: clamp(30px, 5vw, 46px); line-height: 1.12; letter-spacing: -.055em; margin: 0;
+    font-size: clamp(33px, 5vw, 54px); line-height: 1.19; letter-spacing: -.035em; margin: 0;
 }
 .catalog-updated { margin: 0; color: var(--muted); font-size: 12px; }
 .catalog-updated time { margin-left: 5px; font-variant-numeric: tabular-nums; }
@@ -250,7 +243,7 @@ a { color: inherit; text-underline-offset: .17em; }
 
 @media (max-width: 700px) {
     .catalog-shell { width: calc(100% - 32px); }
-    .catalog-intro { margin-top: 24px; }
+    .catalog-intro { margin: 29px 0 19px; }
     .catalog-grid { grid-template-columns: minmax(0, 1fr); gap: 5px; }
     .catalog-nav { display: flex; flex-wrap: wrap; position: static; gap: 0 18px; }
     .catalog-tools { margin-bottom: 2px; }
