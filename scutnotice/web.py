@@ -7,6 +7,7 @@ from email.utils import format_datetime
 from hmac import compare_digest
 from html import escape
 from pathlib import Path
+from threading import BoundedSemaphore
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as XML
 
@@ -14,7 +15,7 @@ from flask import Flask, Response, abort, jsonify, render_template, request, sen
 from soupsieve import SelectorSyntaxError, compile as css_compile
 from werkzeug.exceptions import HTTPException
 
-from .sources import BUILTINS, TAG_NAMES, safe_link
+from .sources import BUILTINS, TAG_NAMES, SourceError, fetch_notices, safe_link
 from .store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,13 +73,14 @@ def publish_source(row):
     }
 
 
-def create_app(settings=None, store=None):
+def create_app(settings=None, store=None, preview_fetch=fetch_notices):
     settings = read_settings() if settings is None else settings
     store = store or Store(settings["database"])
     store.initialize()
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
     app.json.ensure_ascii = False
+    preview_slot = BoundedSemaphore(1)
 
     def error(code, message):
         return jsonify(error=message), code
@@ -99,7 +101,7 @@ def create_app(settings=None, store=None):
     @app.after_request
     def headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        if request.path == "/admin" or request.path.startswith("/api/admin"):
+        if request.path == "/admin" or request.path.startswith("/api/admin/"):
             response.headers["Cache-Control"] = "no-store"
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Content-Security-Policy"] = (
@@ -182,43 +184,78 @@ def create_app(settings=None, store=None):
             return denied
         return jsonify(items=store.sources(include_archived=True), allowedUrls=settings["source_urls"])
 
+    def parse_plugin(data):
+        if not isinstance(data, dict):
+            raise ValueError("无效的 JSON 对象")
+        kind, url = data.get("kind"), data.get("url")
+        if kind not in ("rss", "html"):
+            raise ValueError("请选择 RSS / Atom 或网页列表适配器")
+        if not safe_link(url) or url not in settings["source_urls"]:
+            raise ValueError("请选择部署配置中已批准的地址")
+        if urlsplit(url).scheme != "https" or urlsplit(url).fragment:
+            raise ValueError("来源必须使用无片段的 HTTPS 地址")
+        options = data.get("options", {})
+        if kind == "html":
+            if not isinstance(options, dict):
+                raise ValueError("页面来源需要 CSS 选择器")
+            options = {key: options.get(key) for key in ("row", "link", "title", "date")}
+            labels = {"row": "通知条目", "link": "链接", "title": "标题", "date": "日期"}
+            for key, value in options.items():
+                if key == "date" and value in (None, ""):
+                    continue
+                if not isinstance(value, str) or not 1 <= len(value.strip()) <= 200:
+                    raise ValueError(f"「{labels[key]}」选择器应为 1–200 字")
+                try:
+                    css_compile(value)
+                except SelectorSyntaxError:
+                    raise ValueError(f"「{labels[key]}」CSS 选择器无效") from None
+        else:
+            options = {}
+        return kind, url, options
+
+    @app.post("/api/admin/preview")
+    def preview():
+        if (denied := authorize()) is not None:
+            return denied
+        try:
+            kind, url, options = parse_plugin(request.get_json(silent=True))
+        except ValueError as exc:
+            return error(400, str(exc))
+        if not preview_slot.acquire(blocking=False):
+            return error(429, "已有来源正在试抓，请稍后再试")
+        try:
+            items = preview_fetch({"id": "preview", "kind": kind, "url": url, "options": options},
+                                  settings | {"preview": True, "campus_proxy": None, "legacy_tls": False})
+        except SourceError as exc:
+            return error(422, str(exc))
+        except Exception:
+            # Do not leak upstream payloads, addresses, or exception bodies.
+            return error(502, "无法连接或解析该来源，请检查地址及页面格式")
+        finally:
+            preview_slot.release()
+        return jsonify(count=len(items), items=[
+            {"title": item["title"][:300], "publishedAt": item["publishedAt"],
+             "url": item["url"] if len(item["url"]) <= 2048 else None}
+            for item in items[:5]
+        ])
+
     @app.post("/api/admin/sources")
     @app.post("/api/admin/sources/<edit_id>/edit")
     def create_source(edit_id=None):
         if (denied := authorize()) is not None:
             return denied
         data = request.get_json(silent=True)
-        if not isinstance(data, dict):
-            return error(400, "无效的 JSON 对象")
-        ident, title, kind, url, interval = (data.get(key) for key in ("id", "label", "kind", "url", "interval"))
-        if edit_id is not None:
-            ident = edit_id
+        try:
+            kind, url, options = parse_plugin(data)
+        except ValueError as exc:
+            return error(400, str(exc))
+        ident, title, interval = edit_id or data.get("id"), data.get("label"), data.get("interval")
         if not isinstance(ident, str) or not SOURCE_ID.fullmatch(ident):
             return error(400, "来源 ID 需为 2–40 位小写字母、数字、下划线或连字符，以字母开头")
         if not isinstance(title, str) or not 1 <= len(title.strip()) <= 80:
             return error(400, "名称限 1–80 字")
-        if kind not in ("rss", "html") or not safe_link(url) or url not in settings["source_urls"]:
-            return error(400, "需要支持的适配器与部署者预先批准的 HTTPS 地址")
-        if urlsplit(url).scheme != "https" or urlsplit(url).fragment:
-            return error(400, "来源必须使用无片段的 HTTPS 地址")
         if type(interval) is not int or not 5 <= interval <= 10080:
             return error(400, "间隔限 5–10080 分钟")
-        options = data.get("options", {})
-        if kind == "html":
-            if not isinstance(options, dict):
-                return error(400, "页面来源需要 CSS 选择器")
-            options = {key: options.get(key) for key in ("row", "link", "title", "date")}
-            for key, value in options.items():
-                if key == "date" and not value:
-                    continue
-                if not isinstance(value, str) or not 1 <= len(value.strip()) <= 200:
-                    return error(400, "CSS 选择器长度限 1–200 字（日期可省略）")
-                try:
-                    css_compile(value)
-                except SelectorSyntaxError:
-                    return error(400, f"无效的 CSS 选择器：{key}")
-        else:
-            options = {}
         if edit_id is not None:
             if not store.update_plugin(ident, title.strip(), kind, url, interval, options):
                 return error(409, "只能编辑未归档的自定义来源")

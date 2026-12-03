@@ -7,7 +7,7 @@
 3. 在内部端口启动 `python -m scutnotice serve --port 8080`，以和生产相同的反向代理配置检查首页、后台以及旧 URL，例如 `/rss/jw/jw_0.rss`、`/rss/jw/jw_2.rss` 和 `/rss/myscut_news/myscut_news_0.rss`。检查相同条目的 URL / GUID 和订阅有效性。RSS 最近 500 条以原文章 URL 为 GUID；数据库不因此删历史，可用 API 分页访问。
 4. 经验证后，将原有域名的 HTTP(S) 请求转发至新服务，替换旧的静态 RSS 直出和 `/lastUpdated` 转发。停用旧 n8n 计划和旧的两个 Flask 服务。无需要求订阅者换地址。建议保留旧服务和文件备份直到确认迁移无误；回退可将反代切回先前的上游。
 
-服务默认只监听回环地址。远程后台务必放在 **HTTPS** 反向代理后，建议再限制管理 IP 或用额外的身份认证和速率限制。API 不配跨域授权或管理端共享缓存；管理写请求需要 Basic 身份认证、JSON 和 `X-ScutNotice-Admin: 1`。如需单独部署工作进程，可用 `serve --no-worker` 加 `python -m scutnotice worker`，两者使用同一个本机 SQLite 文件和配置。Worker 大约每五秒从库中领取任务，不需要重启才能启停来源。
+服务默认只监听回环地址。远程后台务必放在 **HTTPS** 反向代理后，建议再限制管理 IP 或用额外的身份认证和速率限制。API 不配跨域授权或管理端共享缓存；管理写请求需要 Basic 身份认证、JSON 和 `X-ScutNotice-Admin: 1`。后台的「试抓」仅访问同一部署白名单中的公开 RSS / Atom 或 HTML 地址，不携带校园凭据，不修改配置、已入库通知或调度，最多展示 5 条。试抓使用较短超时与 1 MiB 响应上限，每个进程同一时间只执行一次。如需单独部署工作进程，可用 `serve --no-worker` 加 `python -m scutnotice worker`，两者使用同一个本机 SQLite 文件和配置。Worker 大约每五秒从库中领取任务，不需要重启才能启停来源。
 
 | 环境变量 | 用途 |
 | --- | --- |

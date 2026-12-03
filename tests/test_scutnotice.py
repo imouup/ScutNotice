@@ -2,11 +2,12 @@ import base64
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from xml.etree import ElementTree
 
 from scutnotice.engine import migrate, tick
-from scutnotice.sources import SourceError, fetch_jw, fetch_myscut, fetch_youth, fetch_html, feed_rows
+from scutnotice.sources import SourceError, fetch_bytes, fetch_jw, fetch_myscut, fetch_youth, fetch_html, feed_rows
 from scutnotice.store import Store
 from scutnotice.web import create_app
 
@@ -60,6 +61,57 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.client.post("/scut/edit_headers", json={}).status_code, 404)
         no_admin = create_app(self.settings | {"admin_password": None}, self.store)
         self.assertEqual(no_admin.test_client().get("/admin").status_code, 503)
+
+    def test_preview_is_authenticated_bounded_and_read_only(self):
+        self.post("/jw", {"action": "enable"})
+        tick(self.store, self.settings, lambda *_: [self.item()])
+        previous = self.store.sources(include_archived=True)
+        notices = self.store.notices()
+        called = []
+
+        def fetch(source, settings):
+            called.append((source, settings))
+            return [self.item(str(i), "A" * 320 if i == 0 else "试抓通知") for i in range(11)]
+
+        browser = create_app(self.settings, self.store, preview_fetch=fetch).test_client()
+        path = "/api/admin/preview"
+        sample = {"kind": "rss", "url": self.settings["source_urls"][1]}
+        self.assertEqual(browser.post(path, json=sample).status_code, 401)
+        self.assertEqual(browser.post(path, json=sample,
+            headers={"Authorization": self.admin["Authorization"]}).status_code, 403)
+        for body in (sample | {"kind": "myscut"}, sample | {"url": "https://unexpected.test/a"},
+                     sample | {"kind": "html", "options": {"row": "["}}):
+            self.assertEqual(browser.post(path, json=body, headers=self.admin).status_code, 400)
+        self.assertFalse(called)
+        reply = browser.post(path, json=sample, headers=self.admin)
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(reply.headers["Cache-Control"], "no-store")
+        self.assertEqual(reply.json["count"], 11)
+        self.assertEqual(len(reply.json["items"]), 5)
+        self.assertEqual(len(reply.json["items"][0]["title"]), 300)
+        html = {"kind": "html", "url": self.settings["source_urls"][0],
+                "options": {"row": "li", "link": "a[href]", "title": "a"}}
+        self.assertEqual(browser.post(path, json=html, headers=self.admin).status_code, 200)
+        self.assertEqual(called[1][0]["options"]["row"], "li")
+        self.assertTrue(called[1][1]["preview"])
+        self.assertIsNone(called[1][1]["campus_proxy"])
+        self.assertFalse(called[1][1]["legacy_tls"])
+        self.assertEqual(self.store.sources(include_archived=True), previous)
+        self.assertEqual(self.store.notices(), notices)
+
+    def test_preview_errors_and_empty_results(self):
+        def fetch(source, settings):
+            if source["url"].endswith("index"):
+                raise SourceError("未找到通知列表")
+            return []
+        browser = create_app(self.settings, self.store, preview_fetch=fetch).test_client()
+        failed = browser.post("/api/admin/preview", headers=self.admin,
+                              json={"kind": "rss", "url": self.settings["source_urls"][0]})
+        self.assertEqual(failed.status_code, 422)
+        self.assertEqual(failed.json["error"], "未找到通知列表")
+        empty = browser.post("/api/admin/preview", headers=self.admin,
+                             json={"kind": "rss", "url": self.settings["source_urls"][1]})
+        self.assertEqual(empty.json, {"count": 0, "items": []})
 
     def test_add_collect_archive_and_restore_without_restart(self):
         self.assertEqual(self.post("", self.source_payload()).status_code, 201)
@@ -168,6 +220,26 @@ class ServiceTests(unittest.TestCase):
 
 
 class AdapterTests(unittest.TestCase):
+    def test_preview_transport_reuses_exact_allowlist_no_credentials_or_redirect(self):
+        url = "https://fixture.test/notices"
+        settings = {"source_urls": (url,), "preview": True, "campus_proxy": "unused"}
+        with patch("scutnotice.sources.requests.Session") as session:
+            with self.assertRaises(SourceError):
+                fetch_bytes({"kind": "rss"}, settings, "GET", url + "?other")
+            session.assert_not_called()
+            request = session.return_value.__enter__.return_value.request
+            response = request.return_value.__enter__.return_value
+            response.status_code = 302
+            with self.assertRaisesRegex(SourceError, "302"):
+                fetch_bytes({"kind": "html"}, settings, "GET", url)
+            self.assertFalse(request.call_args.kwargs["allow_redirects"])
+            self.assertEqual(request.call_args.kwargs["proxies"], {})
+            self.assertEqual(request.call_args.kwargs["headers"], {"User-Agent": "ScutNotice/2.0"})
+            response.status_code = 200
+            response.iter_content.return_value = [b"a" * (1024 * 1024 + 1)]
+            with self.assertRaisesRegex(SourceError, "响应过大"):
+                fetch_bytes({"kind": "rss"}, settings, "GET", url)
+
     def test_builtin_jw(self):
         def fetch(method, url, **kwargs):
             self.assertEqual(method, "POST")

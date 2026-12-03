@@ -72,17 +72,19 @@ def fetch_bytes(source, settings, method, url, **kwargs):
                                                    "accept-language"} and isinstance(value, str)})
         proxy = settings["campus_proxy"] if kind in {"jw", "myscut", "youth"} else None
         proxies = {"http": proxy, "https": proxy} if proxy else {}
-        with session.request(method, url, headers=headers, proxies=proxies, timeout=(5, 12),
+        preview = settings.get("preview", False)
+        with session.request(method, url, headers=headers, proxies=proxies, timeout=(4, 6) if preview else (5, 12),
                              allow_redirects=False, stream=True, **kwargs) as response:
             if not 200 <= response.status_code < 300:
                 raise SourceError(f"上游 HTTP {response.status_code}")
             chunks, size = [], 0
-            deadline = time.monotonic() + 30
+            deadline = time.monotonic() + (12 if preview else 30)
+            max_bytes = (1 if preview else 4) * 1024 * 1024
             for chunk in response.iter_content(65536):
                 if time.monotonic() > deadline:
                     raise SourceError("上游响应超时")
                 size += len(chunk)
-                if size > 4 * 1024 * 1024:
+                if size > max_bytes:
                     raise SourceError("上游响应过大")
                 chunks.append(chunk)
             return b"".join(chunks)
