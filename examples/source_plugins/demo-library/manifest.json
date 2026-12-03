@@ -1,0 +1,19 @@
+{
+  "id": "demo-library",
+  "name": "示例图书馆（演示数据）",
+  "description": "示例：抓取一个网站的自有 HTML 通知列表。默认读取内嵌演示数据。",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "configVersion": 1,
+  "url": "https://library.example/notices",
+  "fetchUrls": ["https://library.example/notices"],
+  "defaultIntervalMinutes": 90,
+  "feeds": {"1": "开放时间", "2": "活动"},
+  "fields": [
+    {"key": "demo", "label": "使用离线演示数据", "type": "checkbox", "default": true},
+    {"key": "sections", "label": "抓取范围", "type": "select", "required": true, "default": "all",
+      "choices": [{"value": "all", "label": "全部"}, {"value": "1", "label": "开放时间"},
+                  {"value": "2", "label": "活动"}]},
+    {"key": "limit", "label": "每次最多通知数", "type": "number", "min": 1, "max": 50, "default": 15}
+  ]
+}

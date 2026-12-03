@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#fff">
+    <title>来源工作台 · 审问Notice</title>
+    <link rel="icon" href="/assets/icon/favicon.png">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/admin.js" defer></script>
+</head>
+<body class="workbench">
+<a href="#main" class="skip-link">直接进入工作台</a>
+<main id="main" class="work-shell">
+    <header class="work-intro">
+        <h1 class="display-title">来源工作台</h1>
+        <a href="/" class="work-exit">订阅目录 <span aria-hidden="true">↗</span></a>
+    </header>
+    <div class="work-toolbar">
+        <nav class="work-tabs" aria-label="查看来源">
+            <button type="button" data-view="queue" aria-pressed="true" aria-controls="source-list">待处理 <span id="queue-count" hidden></span></button>
+            <button type="button" data-view="all" aria-pressed="false" aria-controls="source-list">全部来源</button>
+        </nav>
+        <button type="button" id="reload" class="quiet-button">刷新状态</button>
+    </div>
+    <p class="screen-reader" id="work-feedback" role="status" aria-atomic="true"></p>
+    <div class="work-split" id="work-split">
+        <aside class="work-list" aria-label="来源列表">
+            <div id="inventory-tools" class="work-search" hidden>
+                <label class="screen-reader" for="source-search">搜索来源</label>
+                <input id="source-search" type="search" placeholder="按名称或 ID 搜索" autocomplete="off">
+                <label class="archived-toggle"><input id="show-archived" type="checkbox"> 显示归档</label>
+            </div>
+            <div id="source-list" aria-busy="true"><p class="list-message">正在读取来源…</p></div>
+        </aside>
+        <section class="work-detail" aria-label="所选来源">
+            <button class="back-button" type="button" id="source-back">← 返回列表</button>
+            <div id="source-detail"><p class="list-message">正在读取来源…</p></div>
+            <div id="editor" hidden>
+                <div class="editor-heading">
+                    <h2 id="editor-title">配置来源</h2>
+                    <p id="editor-identity" class="work-subline"></p>
+                </div>
+                <form id="source-form">
+                    <fieldset class="editor-settings">
+                        <legend>抓取设置</legend>
+                        <div class="editor-fields">
+                            <label>间隔（分钟）<input name="interval" type="number" min="5" max="10080" value="60" required></label>
+                            <div id="source-url-section" class="source-address" hidden><span>来源地址</span><span id="source-url"></span></div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="editor-settings" id="plugin-fields" hidden>
+                        <legend>插件设置</legend>
+                        <div class="editor-fields" id="plugin-options"></div>
+                    </fieldset>
+                    <section class="trial-area" aria-labelledby="trial-title">
+                        <div class="trial-heading">
+                            <h3 id="trial-title">试抓预览</h3>
+                            <button type="button" id="preview" class="quiet-button">试抓（不保存）</button>
+                        </div>
+                        <p id="preview-status" class="preview-status" role="status" aria-atomic="true"></p>
+                        <ul id="preview-items" class="preview-items" hidden></ul>
+                    </section>
+                    <p id="editor-error" class="error-text" role="alert"></p>
+                    <div class="editor-actions">
+                        <button type="button" id="cancel-editor" class="quiet-button">取消</button>
+                        <button type="submit" id="save-editor" class="primary-button">保存配置</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+    <footer class="work-footer">
+        <a href="https://github.com/imouup/ScutNotice/blob/refactor/n8n-free-source-dashboard/doc.md">插件安装与开发</a>
+        <span>北京时间</span>
+    </footer>
+</main>
+</body>
+</html>

@@ -1,31 +1,141 @@
-// 获取最后一次更新时间
-window.onload = function() {
-    // 后端API的地址，你需要替换成你自己的实际地址
-    const apiUrl = 'https://scutnotice.nyaku.moe/lastUpdated';
+(() => {
+    const byId = (id) => document.getElementById(id);
+    const index = byId("feed-index"), search = byId("feed-search"), feedback = byId("search-count");
+    const dynamic = byId("plugin-feeds-body");
+    const known = new Set([...index.querySelectorAll(".feed-link")].map((link) => link.getAttribute("href")));
+    const labels = {jw: "教务通知", xy: "学院通知"};
+    let currentManual = null;
 
-    // 使用 fetch API 向后端请求数据
-    fetch(apiUrl)
-        .then(response => {
-            // 检查请求是否成功
-            if (!response.ok) {
-                throw new Error('Network response was not ok ' + response.statusText);
-            }
-            // 将响应体解析为JSON格式
-            return response.json();
-        })
-        .then(data => {
-            // 获取用于显示更新时间的HTML元素
-            const lastUpdatedElement = document.getElementById('last_update_time');
-            // 将从后端获取的日期字符串转换为Date对象
-            const lastUpdatedDate = new Date(data.lastUpdated);
-            // 将日期格式化为本地可读的字符串，并更新到页面上
-            lastUpdatedElement.textContent = lastUpdatedDate.toLocaleString('zh-CN');
-        })
-        .catch(error => {
-            // 如果请求过程中发生任何错误，在控制台打印错误信息
-            console.error('获取最后更新时间失败:', error);
-            // 同时在页面上向用户显示加载失败
-            const lastUpdatedElement = document.getElementById('last_update_time');
-            lastUpdatedElement.textContent = '加载失败';
+    function el(tag, text, className) {
+        const node = document.createElement(tag);
+        if (text) node.textContent = text;
+        if (className) node.className = className;
+        return node;
+    }
+
+    function hideManual() {
+        if (!currentManual) return;
+        currentManual.remove();
+        currentManual = null;
+    }
+
+    function manualCopy(button, link, value) {
+        hideManual();
+        const label = el("label", "手动复制地址", "manual-copy");
+        const field = el("input");
+        field.type = "text";
+        field.readOnly = true;
+        field.value = value;
+        label.append(field);
+        button.parentElement.append(label);
+        currentManual = label;
+        field.focus();
+        field.select();
+        field.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") { hideManual(); button.focus(); }
         });
-};
+    }
+
+    function addCopy(link) {
+        const id = link.pathname.split("/")[2];
+        const detail = labels[id] ? `${labels[id]} · ${link.textContent}` : link.textContent;
+        const button = el("button", "复制地址", "copy-feed");
+        button.type = "button";
+        button.setAttribute("aria-label", "复制 " + detail + " 的订阅地址");
+        button.addEventListener("click", async () => {
+            hideManual();
+            try {
+                await navigator.clipboard.writeText(link.href);
+                button.textContent = "已复制";
+                const row = link.closest("li");
+                let note = row.querySelector("[role='status']");
+                if (!note) { note = el("span", "", "screen-reader"); note.setAttribute("role", "status"); row.append(note); }
+                note.textContent = detail + "的地址已复制";
+                window.clearTimeout(button.resetCopy);
+                button.resetCopy = window.setTimeout(() => {
+                    button.textContent = "复制地址";
+                    note.textContent = "";
+                }, 1800);
+            } catch (_) {
+                manualCopy(button, link, link.href);
+            }
+        });
+        link.parentElement.append(button);
+    }
+
+    function filter() {
+        hideManual();
+        const query = search.value.trim().toLocaleLowerCase();
+        const terms = query.split(/\s+/).filter(Boolean);
+        let found = 0;
+        for (const group of index.querySelectorAll("[data-group]")) {
+            let total = 0;
+            for (const subset of group.querySelectorAll("[data-subgroup]")) {
+                let count = 0;
+                for (const link of subset.querySelectorAll(".feed-link")) {
+                    const text = [group.dataset.terms, subset.dataset.terms, link.textContent, link.pathname]
+                        .join(" ").toLocaleLowerCase();
+                    const match = terms.every((term) => text.includes(term));
+                    link.closest("li").hidden = !match;
+                    count += Number(match);
+                }
+                subset.hidden = count === 0;
+                total += count;
+            }
+            group.hidden = total === 0;
+            const jump = document.querySelector(`.catalog-nav a[href="#${CSS.escape(group.id)}"]`);
+            if (jump) jump.hidden = total === 0;
+            found += total;
+        }
+        byId("catalog-empty").hidden = found > 0;
+        feedback.textContent = query ? `${found} 个结果` : "";
+    }
+
+    async function get(path) {
+        const response = await fetch(path, {headers: {"Accept": "application/json"}});
+        if (!response.ok) throw new Error("请求失败");
+        return response.json();
+    }
+
+    index.querySelectorAll(".feed-link").forEach(addCopy);
+    byId("catalog-tools").hidden = false;
+    search.addEventListener("input", filter);
+
+    get("/lastUpdated").then(({lastUpdated}) => {
+        const date = new Date(lastUpdated || NaN);
+        if (!Number.isFinite(date.getTime())) return;
+        const row = byId("last_update_time");
+        const time = row.querySelector("time");
+        time.dateTime = lastUpdated;
+        time.textContent = new Intl.DateTimeFormat("zh-CN", {
+            month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+            timeZone: "Asia/Shanghai", hourCycle: "h23",
+        }).format(date);
+        row.title = "北京时间";
+        row.hidden = false;
+    }).catch(() => { /* The timestamp is optional. */ });
+
+    get("/api/v1/sources").then(({items}) => {
+        for (const source of items) {
+            if (typeof source.name !== "string" || !Array.isArray(source.feeds)) continue;
+            const subset = el("div");
+            subset.dataset.subgroup = "";
+            subset.dataset.terms = source.name + " " + source.id;
+            subset.append(el("h3", source.name));
+            const list = el("ul", "", "feed-list");
+            for (const feed of source.feeds) {
+                if (typeof feed.url !== "string" || !/^\/rss\/[a-z0-9_-]+\/[a-z0-9_-]+\.rss$/i.test(feed.url) ||
+                    known.has(feed.url) || typeof feed.name !== "string") continue;
+                const item = el("li");
+                const link = el("a", feed.name, "feed-link");
+                link.href = feed.url;
+                item.append(link);
+                addCopy(link);
+                list.append(item);
+                known.add(feed.url);
+            }
+            if (list.childElementCount) { subset.append(list); dynamic.append(subset); }
+        }
+        filter();
+    }).catch(() => { /* Built-in addresses remain available even if the API is offline. */ });
+})();
