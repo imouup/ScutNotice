@@ -1,21 +1,20 @@
 * { box-sizing: border-box; }
 :root {
     color-scheme: light;
-    --ink: #172438;
-    --muted: #526070;
-    /* Color roles are shared by the public catalog and the operator workspace. */
+    --ink: #392e28;
+    --muted: #665e59;
+    /* Shared color roles, drawn from the original warm brown, tan and blue-gray. */
     --surface: #fff;
-    --surface-muted: #f5f7fb;
-    --line: #dbe1e9;
-    --control-line: #7c8ba0;
-    --accent: #244f94;
-    --accent-hover: #193c77;
-    --accent-muted: #eaf1fc;
-    --inverse: #172638;
-    --inverse-ink: #f7f9fc;
-    --inverse-muted: #d6e2f1;
-    --brand-mark: #acd0ff;
-    --focus: #3467b3;
+    --surface-muted: #f5f7f7;
+    --line: #dedfdf;
+    --control-line: #868686;
+    --brand-ink: #785c50;
+    --brand-hover: #61493e;
+    --brand-mark: #b0946e;
+    --accent: #496571;
+    --accent-hover: #354f5b;
+    --accent-muted: #e8eff1;
+    --focus: #496571;
     --danger: #96372f;
     --danger-muted: #fff4f2;
     --warning: #75551a;
@@ -43,14 +42,13 @@ a { color: inherit; text-underline-offset: .17em; }
 
 /* Operations workspace. The list stays beside the item it controls. */
 .work-shell { width: min(calc(100% - 64px), 1216px); margin-inline: auto; }
-.workbar, .catalog-header { background: var(--inverse); color: var(--inverse-ink); }
+.workbar, .catalog-header { background: var(--surface); color: var(--brand-ink); border-bottom: 1px solid var(--line); }
 .workbar-inner { min-height: 56px; display: flex; align-items: center; gap: 14px; }
-.workbar :focus-visible, .catalog-header :focus-visible { outline-color: var(--brand-mark); }
 .work-wordmark { color: inherit; font-size: 16px; font-weight: 690; text-decoration: none; white-space: nowrap; }
 .work-wordmark > span:last-child { margin-left: .25em; font-weight: 550; }
 .work-mark { color: var(--brand-mark); margin-right: 8px; font-size: 17px; }
-.workbar-title { color: var(--inverse-muted); border-left: 1px solid var(--control-line); padding-left: 14px; font-size: 13px; margin: 0; font-weight: 500; }
-.work-exit { margin-left: auto; white-space: nowrap; color: var(--inverse-muted); font-size: 13px; }
+.workbar-title { color: var(--muted); border-left: 1px solid var(--line); padding-left: 14px; font-size: 13px; margin: 0; font-weight: 500; }
+.work-exit { margin-left: auto; white-space: nowrap; color: var(--accent); font-size: 13px; }
 .work-exit span { margin-left: .2em; }
 .work-toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 14px; }
 .work-tabs { display: flex; align-self: stretch; gap: 21px; }
@@ -65,8 +63,8 @@ a { color: inherit; text-underline-offset: .17em; }
 }
 .quiet-button { border: 1px solid var(--control-line); background: var(--surface); color: var(--ink); }
 .quiet-button:hover { background: var(--accent-muted); }
-.primary-button { border: 1px solid var(--accent); background: var(--accent); color: white; }
-.primary-button:hover { background: var(--accent-hover); }
+.primary-button { border: 1px solid var(--brand-ink); background: var(--brand-ink); color: var(--surface); }
+.primary-button:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
 .work-split {
     display: grid; grid-template-columns: minmax(235px, 31%) minmax(0, 1fr);
     min-height: min(690px, calc(100vh - 170px)); border: 1px solid var(--line);
@@ -186,9 +184,9 @@ a { color: inherit; text-underline-offset: .17em; }
 .catalog-brandline { min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .catalog-brand { text-decoration: none; font-weight: 690; font-size: 16px; }
 .catalog-brand span { color: var(--brand-mark); margin-right: 5px; }
-.catalog-repo { color: var(--inverse-muted); font-size: 13px; }
+.catalog-repo { color: var(--accent); font-size: 13px; }
 .catalog-intro { display: flex; justify-content: space-between; align-items: end; gap: 14px; margin: 38px 0 23px; }
-.catalog-context { margin: 0 0 4px; color: var(--accent); font-size: 13px; font-weight: 640; }
+.catalog-context { margin: 0 0 4px; color: var(--brand-ink); font-size: 13px; font-weight: 640; }
 .catalog-intro h1 {
     font-size: clamp(30px, 5vw, 46px); line-height: 1.12; letter-spacing: -.055em; margin: 0;
 }
@@ -208,14 +206,14 @@ a { color: inherit; text-underline-offset: .17em; }
 .catalog-grid { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 31px; }
 .catalog-nav { align-self: start; display: grid; position: sticky; top: 12px; }
 .catalog-nav a { color: var(--muted); min-height: 44px; display: flex; align-items: center; }
-.catalog-nav a:hover { color: var(--accent); }
+.catalog-nav a:hover { color: var(--accent-hover); }
 .catalog-section { scroll-margin-top: 12px; margin-bottom: 32px; }
 .catalog-section h2 {
     display: flex; align-items: baseline; gap: 12px;
     font-size: 20px; line-height: 1.35; letter-spacing: -.025em;
-    margin: 0 0 3px; padding: 8px 0 9px; border-bottom: 2px solid var(--ink);
+    margin: 0 0 3px; padding: 8px 0 9px; border-bottom: 2px solid var(--brand-ink);
 }
-.group-index { color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.group-index { color: var(--brand-ink); font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .catalog-section h3 { margin: 10px 0 3px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .catalog-section > [data-subgroup] + [data-subgroup] { margin-top: 13px; }
 .feed-list { margin: 0; padding: 0; list-style: none; }
@@ -227,7 +225,7 @@ a { color: inherit; text-underline-offset: .17em; }
     color: var(--ink); display: flex; align-items: center; min-height: 43px;
     padding: 5px 0; text-decoration-color: var(--control-line); overflow-wrap: anywhere;
 }
-.feed-link:hover { color: var(--accent); text-decoration-color: currentColor; }
+.feed-link:hover { color: var(--accent-hover); text-decoration-color: currentColor; }
 .copy-feed {
     color: var(--accent); background: none; border: 0; padding: 6px 9px; border-radius: var(--radius-control);
     text-underline-offset: .18em; font-size: 13px; white-space: nowrap; min-height: 39px;
