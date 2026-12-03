@@ -3,113 +3,80 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="theme-color" content="#ffffff">
-    <title>来源管理 · 审问Notice</title>
+    <meta name="theme-color" content="#172638">
+    <title>来源工作台 · 审问Notice</title>
     <link rel="icon" href="/assets/icon/favicon.png">
     <link rel="stylesheet" href="/style.css">
     <script src="/admin.js" defer></script>
 </head>
-<body class="ledger-body">
-<header class="ledger-masthead">
-    <nav class="ledger-shell masthead-inner" aria-label="主导航">
-        <a class="ledger-brand" href="/">
-            <img src="/assets/icon/star.svg" alt="" width="19" height="19">
-            <span>审问<span>Notice</span></span>
-        </a>
-        <a class="masthead-exit" href="/">
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15"><path d="m10 6-6 6 6 6M4 12h16"/></svg>
-            返回订阅页
-        </a>
-    </nav>
+<body class="workbench">
+<a href="#main" class="skip-link">直接进入工作台</a>
+<header class="workbar">
+    <div class="work-shell workbar-inner">
+        <a href="/admin" class="work-wordmark"><span aria-hidden="true" class="work-mark">✦</span>审问<span>Notice</span></a>
+        <h1 class="workbar-title">来源工作台</h1>
+        <a href="/" class="work-exit">订阅目录 <span aria-hidden="true">↗</span></a>
+    </div>
 </header>
-<main class="ledger-shell dashboard">
-    <section class="ledger-hero" aria-labelledby="page-title">
-        <div>
-            <h1 id="page-title">来源管理</h1>
-            <p class="hero-description">每个来源由一个网站插件提供。</p>
-        </div>
-        <a class="ledger-help" href="#installation">安装插件说明</a>
-    </section>
-
-    <section class="ledger-panel" aria-labelledby="sources-title">
-        <div class="ledger-tools">
-            <h2 id="sources-title" class="visually-hidden">来源台账</h2>
-            <div class="ledger-filters" aria-label="按状态筛选">
-                <button type="button" data-filter="all" aria-pressed="true">全部来源</button>
-                <button type="button" data-filter="setup" aria-pressed="false">待配置</button>
-                <button type="button" data-filter="attention" aria-pressed="false">需要检查</button>
-                <button type="button" data-filter="paused" aria-pressed="false">已暂停</button>
-                <button type="button" data-filter="archived" aria-pressed="false">已归档</button>
+<main id="main" class="work-shell">
+    <div class="work-toolbar">
+        <nav class="work-tabs" aria-label="查看来源">
+            <button type="button" data-view="queue" aria-pressed="true" aria-controls="source-list">待处理 <span id="queue-count" hidden></span></button>
+            <button type="button" data-view="all" aria-pressed="false" aria-controls="source-list">全部来源</button>
+        </nav>
+        <button type="button" id="reload" class="quiet-button">刷新状态</button>
+    </div>
+    <p class="screen-reader" id="work-feedback" role="status" aria-atomic="true"></p>
+    <div class="work-split" id="work-split">
+        <aside class="work-list" aria-label="来源列表">
+            <div id="inventory-tools" class="work-search" hidden>
+                <label class="screen-reader" for="source-search">搜索来源</label>
+                <input id="source-search" type="search" placeholder="按名称或 ID 搜索" autocomplete="off">
+                <label class="archived-toggle"><input id="show-archived" type="checkbox"> 显示归档</label>
             </div>
-            <div class="ledger-utilities">
-                <label class="ledger-search">
-                    <span class="visually-hidden">搜索来源</span>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg>
-                    <input type="search" id="search" placeholder="按名称或 ID 搜索" autocomplete="off">
-                </label>
-                <button type="button" id="reload" class="ledger-button ledger-refresh" aria-label="刷新状态" title="刷新状态">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>
-                </button>
-            </div>
-        </div>
-        <p class="ledger-feedback" id="feedback" role="status" aria-atomic="true"></p>
-        <div class="ledger-head" aria-hidden="true">
-            <span>来源插件</span><span>状态</span><span>最近成功</span><span></span>
-        </div>
-        <div id="sources" class="ledger-list" aria-busy="true">
-            <p class="ledger-empty">正在加载来源…</p>
-        </div>
-        <div class="ledger-foot">
-            <span id="row-count">正在读取来源</span><span>时间均为北京时间</span>
-        </div>
-    </section>
-    <details class="ledger-install" id="installation">
-        <summary>安装或移除网站插件</summary>
-        <p>请让部署者审查插件代码，并将插件包放进服务器的插件目录。无需重启，点一下刷新就能查看新发现的插件。后台不能上传代码或从网址安装。</p>
-        <p>移除插件会停止抓取，现有 RSS 和通知记录保留。<a href="https://github.com/imouup/ScutNotice/blob/refactor/n8n-free-source-dashboard/doc.md">插件开发与部署文档 ↗</a></p>
-    </details>
-</main>
-
-<dialog class="source-editor" id="editor" aria-labelledby="editor-title">
-    <form id="source-form">
-        <header class="editor-heading">
-            <div>
-                <h2 id="editor-title">配置来源</h2>
-                <p class="editor-identity" id="editor-identity"></p>
-            </div>
-            <button type="button" class="ledger-button editor-close" id="close-editor" aria-label="关闭来源配置">×</button>
-        </header>
-        <div class="editor-body">
-            <p class="editor-intro" id="editor-intro"></p>
-            <div class="editor-fields">
-                <label>抓取间隔（分钟）<input name="interval" type="number" min="5" max="10080" value="60" required></label>
-                <div class="editor-source-url" id="source-url-section" hidden>
-                    <span>来源地址</span>
-                    <span id="source-url"></span>
+            <div id="source-list" aria-busy="true"><p class="list-message">正在读取来源…</p></div>
+        </aside>
+        <section class="work-detail" aria-label="所选来源">
+            <button class="back-button" type="button" id="source-back">← 返回列表</button>
+            <div id="source-detail"><p class="list-message">正在读取来源…</p></div>
+            <div id="editor" hidden>
+                <div class="editor-heading">
+                    <h2 id="editor-title">配置来源</h2>
+                    <p id="editor-identity" class="work-subline"></p>
                 </div>
-            </div>
-            <fieldset class="editor-selectors" id="plugin-fields" hidden>
-                <legend>插件设置</legend>
-                <div class="editor-fields" id="plugin-options"></div>
-            </fieldset>
-            <section class="preview-panel" aria-labelledby="preview-title">
-                <div class="preview-heading">
-                    <div>
-                        <h3 id="preview-title">试抓预览</h3>
-                        <p id="preview-hint">先核对解析结果。试抓不会写入通知，也不会改变抓取状态。</p>
+                <form id="source-form">
+                    <fieldset class="editor-settings">
+                        <legend>抓取设置</legend>
+                        <div class="editor-fields">
+                            <label>间隔（分钟）<input name="interval" type="number" min="5" max="10080" value="60" required></label>
+                            <div id="source-url-section" class="source-address" hidden><span>来源地址</span><span id="source-url"></span></div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="editor-settings" id="plugin-fields" hidden>
+                        <legend>插件设置</legend>
+                        <div class="editor-fields" id="plugin-options"></div>
+                    </fieldset>
+                    <section class="trial-area" aria-labelledby="trial-title">
+                        <div class="trial-heading">
+                            <h3 id="trial-title">试抓预览</h3>
+                            <button type="button" id="preview" class="quiet-button">试抓（不保存）</button>
+                        </div>
+                        <p id="preview-status" class="preview-status" role="status" aria-atomic="true"></p>
+                        <ul id="preview-items" class="preview-items" hidden></ul>
+                    </section>
+                    <p id="editor-error" class="error-text" role="alert"></p>
+                    <div class="editor-actions">
+                        <button type="button" id="cancel-editor" class="quiet-button">取消</button>
+                        <button type="submit" id="save-editor" class="primary-button">保存配置</button>
                     </div>
-                    <button type="button" id="preview" class="ledger-button">试抓</button>
-                </div>
-                <p id="preview-status" class="preview-status" role="status" aria-atomic="true"></p>
-                <ul id="preview-items" class="preview-items" hidden></ul>
-            </section>
-            <p class="editor-error" id="editor-error" role="alert"></p>
-        </div>
-        <footer class="editor-footer">
-            <button type="button" id="cancel-editor" class="ledger-button">取消</button>
-            <button type="submit" id="save-editor" class="ledger-button ledger-primary" disabled>保存配置</button>
-        </footer>
-    </form>
-</dialog>
+                </form>
+            </div>
+        </section>
+    </div>
+    <footer class="work-footer">
+        <a href="https://github.com/imouup/ScutNotice/blob/refactor/n8n-free-source-dashboard/doc.md">插件安装与开发</a>
+        <span>北京时间</span>
+    </footer>
+</main>
 </body>
 </html>

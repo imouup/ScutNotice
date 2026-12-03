@@ -1,36 +1,27 @@
 (() => {
-    const list = document.querySelector("#sources");
-    const feedback = document.querySelector("#feedback");
-    const reload = document.querySelector("#reload");
-    const search = document.querySelector("#search");
-    const filters = [...document.querySelectorAll("[data-filter]")];
-    const count = document.querySelector("#row-count");
-    const dialog = document.querySelector("#editor");
-    const form = document.querySelector("#source-form");
-    const save = document.querySelector("#save-editor");
-    const preview = document.querySelector("#preview");
-    const previewStatus = document.querySelector("#preview-status");
-    const previewItems = document.querySelector("#preview-items");
-    const editorError = document.querySelector("#editor-error");
-    const compactDate = new Intl.DateTimeFormat("zh-CN", {
-        month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Shanghai",
+    const select = (id) => document.getElementById(id);
+    const list = select("source-list"), detail = select("source-detail"), split = select("work-split");
+    const editor = select("editor"), form = select("source-form"), fields = select("plugin-options");
+    const preview = select("preview"), save = select("save-editor");
+    const previewStatus = select("preview-status"), previewItems = select("preview-items");
+    const editorError = select("editor-error"), search = select("source-search"), archived = select("show-archived");
+    const views = [...document.querySelectorAll("[data-view]")];
+    const isNarrow = matchMedia("(max-width: 700px)");
+    const dateFmt = new Intl.DateTimeFormat("zh-CN", {
+        month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai", hourCycle: "h23",
     });
-    const fullDate = new Intl.DateTimeFormat("zh-CN", {
-        dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Shanghai",
-    });
-    let rows = [], plugins = new Map(), selected = "all", editing = null, opened = new Set();
+    let rows = [], plugins = new Map(), view = "queue", activeId = null, drilled = false, editing = null;
     let previewVersion = 0, previewWorking = false, saving = false, loading = false;
 
-    function element(tag, text, name) {
+    function el(tag, text, className) {
         const node = document.createElement(tag);
         if (text) node.textContent = text;
-        if (name) node.className = name;
+        if (className) node.className = className;
         return node;
     }
 
-    function report(message, failed = false) {
-        feedback.textContent = message;
-        feedback.classList.toggle("is-error", failed);
+    function report(text) {
+        select("work-feedback").textContent = text;
     }
 
     async function api(path, body) {
@@ -39,220 +30,286 @@
             headers: {"Content-Type": "application/json", "X-ScutNotice-Admin": "1"},
             body: JSON.stringify(body),
         } : {});
-        const json = (response.headers.get("content-type") || "").includes("application/json")
+        const data = (response.headers.get("content-type") || "").includes("application/json")
             ? await response.json() : {};
-        if (!response.ok) throw new Error(json.error || "请求失败，请重试。");
-        return json;
+        if (!response.ok) throw new Error(data.error || "请求失败，请重试。");
+        return data;
     }
 
-    function status(row) {
-        if (row.archived) return ["archived", "已归档"];
-        if (row.pluginStatus === "missing") return ["attention", "插件已移除"];
-        if (row.pluginStatus === "unavailable") return ["attention", "插件不可用"];
-        if (row.pluginStatus === "invalid_config") return ["attention", "需要重新配置"];
-        if (row.configured === false) return ["waiting", "未配置"];
-        if (!row.enabled) return ["paused", "已暂停"];
-        if (row.claimed_until > Date.now() / 1000) return ["progress", "抓取中"];
-        if (row.last_error) return ["attention", "抓取失败"];
-        if (row.last_success) return ["running", "正常"];
-        return ["waiting", "待首次抓取"];
+    function status(r) {
+        if (r.archived) return ["idle", "已归档"];
+        if (r.pluginStatus === "missing") return ["error", "插件已移除"];
+        if (r.pluginStatus === "unavailable") return ["error", "插件不可用"];
+        if (r.pluginStatus === "invalid_config") return ["setup", "需要重新配置"];
+        if (r.configured === false) return ["setup", "待配置"];
+        if (!r.enabled) return ["idle", "已暂停"];
+        if (r.claimed_until > Date.now() / 1000) return ["idle", "抓取中"];
+        if (r.last_error) return ["error", "抓取失败"];
+        return r.last_success ? ["good", "正常"] : ["idle", "待首次抓取"];
     }
 
-    function humanTime(value, short = false) {
-        if (!value) return element("span", "暂无记录");
+    const queued = (row) => ["error", "setup"].includes(status(row)[0]);
+
+    function time(value) {
+        if (!value) return el("span", "—", "muted");
         const date = new Date(value);
-        if (!Number.isFinite(date.getTime())) return element("span", "时间无效");
-        const node = element("time", (short ? compactDate : fullDate).format(date));
+        if (!Number.isFinite(date.getTime())) return el("span", "—", "muted");
+        const node = el("time", dateFmt.format(date));
         node.dateTime = value;
-        node.title = fullDate.format(date) + "（北京时间）";
         return node;
     }
 
-    function optionButton(label, action) {
-        const node = element("button", label, "ledger-button");
-        node.type = "button";
-        node.addEventListener("click", () => action(node));
-        return node;
+    function makeButton(label, click, primary = false) {
+        const button = el("button", label, primary ? "primary-button" : "quiet-button");
+        button.type = "button";
+        button.addEventListener("click", () => click(button));
+        return button;
     }
 
-    function detailRow(row) {
-        const details = element("details", "", "ledger-row");
-        details.dataset.source = row.id;
-        details.open = opened.has(row.id);
-        details.addEventListener("toggle", () => {
-            if (!details.isConnected) return;
-            if (details.open) opened.add(row.id);
-            else opened.delete(row.id);
-        });
-
-        const summary = element("summary", "", "ledger-summary");
-        const identity = element("span", "", "ledger-identity");
-        const plugin = plugins.get(row.pluginId || row.id);
-        const identityLabel = [row.pluginId || row.id, plugin?.version ? "v" + plugin.version : ""].filter(Boolean).join(" · ");
-        identity.append(element("strong", row.label, "ledger-name"),
-                        element("span", identityLabel, "ledger-subtitle"));
+    function badge(row) {
         const [tone, label] = status(row);
-        const recent = element("span", "", "ledger-recent");
-        recent.append(element("span", "最近成功", "ledger-mobile-label"), humanTime(row.last_success, true));
-        const chevron = element("span", "", "ledger-chevron");
-        chevron.setAttribute("aria-hidden", "true");
-        summary.append(identity, element("span", label, "ledger-status " + tone), recent, chevron);
-        details.append(summary);
+        return el("span", label, "work-status " + tone);
+    }
 
-        const detail = element("div", "", "ledger-detail");
-        const meta = element("dl", "", "ledger-detail-meta");
-        for (const [title, value] of [["最近尝试", row.last_attempt], ["最近成功", row.last_success],
-                                      ["最近收录新通知", row.last_new]]) {
-            const group = element("div");
-            const content = element("dd");
-            content.append(humanTime(value));
-            group.append(element("dt", title), content);
-            meta.append(group);
+    function shownRows() {
+        if (view === "queue") return rows.filter(queued);
+        const query = search.value.trim().toLocaleLowerCase();
+        return rows.filter((row) => (archived.checked || !row.archived) &&
+            (!query || (row.label + " " + row.id).toLocaleLowerCase().includes(query)));
+    }
+
+    function rowButton(row, anchor) {
+        const item = el("li");
+        const button = el("button", "", "source-choice");
+        button.type = "button";
+        button.dataset.source = row.id;
+        button.setAttribute("aria-current", String(row.id === activeId && (!isNarrow.matches || drilled)));
+        const text = el("span", "", "choice-text");
+        text.append(el("strong", row.label), badge(row));
+        const chevron = el("span", "›", "choice-chevron");
+        chevron.setAttribute("aria-hidden", "true");
+        button.append(text, chevron);
+        button.addEventListener("click", () => {
+            if (saving) return;
+            if (activeId !== row.id) closeEdit();
+            activeId = row.id;
+            drilled = true;
+            renderList();
+            renderDetail();
+            if (!isNarrow.matches) rowControl(row.id)?.focus();
+            else focusHeading();
+        });
+        item.append(button);
+        anchor.append(item);
+    }
+
+    function rowControl(id) {
+        return id ? list.querySelector(`[data-source="${CSS.escape(id)}"]`) : null;
+    }
+    function focusHeading() { (detail.querySelector("h2") || select("source-back")).focus(); }
+
+    function renderList() {
+        const visible = shownRows();
+        select("inventory-tools").hidden = view !== "all";
+        const total = rows.filter(queued).length;
+        const count = select("queue-count");
+        count.textContent = total;
+        count.hidden = total === 0;
+        list.replaceChildren();
+        if (!visible.length) {
+            const text = view === "queue" ? "没有待处理来源" : "没有匹配的来源";
+            list.append(el("p", text, "list-message"));
         }
-        if (plugin?.description) detail.append(element("p", plugin.description, "ledger-description"));
-        if (row.configured !== false) detail.append(meta);
-        if (row.pluginError) detail.append(element("p", row.pluginError, "ledger-issue"));
-        if (row.last_error && !row.pluginError) detail.append(element("p", "上次失败：" + row.last_error + "。已有订阅未受影响。", "ledger-issue"));
-        const actions = element("div", "", "ledger-detail-actions");
-        const action = (label, name) => optionButton(label, (button) => update(row, button, {action: name}));
+        if (view === "queue") {
+            for (const [tone, title] of [["error", "异常"], ["setup", "待配置"]]) {
+                const group = visible.filter((row) => status(row)[0] === tone);
+                if (!group.length) continue;
+                list.append(el("h2", title, "queue-group"));
+                const ul = el("ul", "", "source-choices");
+                group.forEach((row) => rowButton(row, ul));
+                list.append(ul);
+            }
+        } else if (visible.length) {
+            const ul = el("ul", "", "source-choices");
+            visible.forEach((row) => rowButton(row, ul));
+            list.append(ul);
+        }
+        split.classList.toggle("drilled", drilled && Boolean(activeId));
+    }
+
+    function safeLink(url) {
+        return typeof url === "string" && /^https?:\/\//i.test(url) ? url : "";
+    }
+
+    function renderDetail() {
+        if (editing) return;
+        const row = rows.find((r) => r.id === activeId);
+        detail.replaceChildren();
+        if (!row) {
+            const empty = el("div", "", "detail-empty");
+            empty.append(el("h2", view === "queue" ? "没有待处理来源" : "请选择来源"));
+            if (view === "queue") empty.append(makeButton("查看全部来源", () => switchView("all", true)));
+            detail.append(empty);
+            return;
+        }
+
+        const plugin = plugins.get(row.pluginId || row.id);
+        const heading = el("h2", row.label);
+        heading.tabIndex = -1;
+        const headingBar = el("header", "", "detail-heading");
+        const identity = el("div");
+        identity.append(heading, el("p", [row.id, plugin?.version ? "v" + plugin.version : ""].filter(Boolean).join(" · "), "work-subline"));
+        headingBar.append(identity, badge(row));
+        detail.append(headingBar);
+
+        if (row.pluginError || row.last_error && row.enabled) {
+            const diagnosis = el("div", "", "diagnosis");
+            diagnosis.append(el("h3", "最近错误"), el("p", row.pluginError || row.last_error));
+            detail.append(diagnosis);
+        }
+
         const ready = !row.pluginStatus || row.pluginStatus === "ready";
         const configured = row.configured !== false;
-        const canConfigure = plugin?.available && plugin.configurable !== false && (
-            !configured || plugin.fields?.length || row.pluginStatus === "invalid_config"
-        );
+        const canConfigure = plugin?.available && plugin.configurable !== false &&
+            (!configured || plugin.fields?.length || row.pluginStatus === "invalid_config");
+
+        const toolbar = el("div", "", "detail-actions");
+        const action = (label, name, primary = false) => makeButton(label, (button) => apply(row, button, {action: name}), primary);
         if (row.archived) {
-            actions.append(action("恢复来源", "restore"));
-        } else if (!configured) {
-            if (canConfigure) {
-                const configure = optionButton("配置来源", (button) => openEditor(row, button));
-                configure.classList.add("ledger-primary");
-                actions.append(configure);
-            }
+            toolbar.append(action("恢复来源", "restore", true));
         } else {
-            if (row.enabled && ready) actions.append(action("立即抓取", "refresh"));
-            if (row.enabled) actions.append(action("暂停", "pause"));
-            else if (ready) actions.append(action("启用", "enable"));
-            if (canConfigure) actions.append(optionButton("编辑配置", (button) => openEditor(row, button)));
-            if (!row.builtin) actions.append(action("归档", "archive"));
+            if (canConfigure) toolbar.append(makeButton(configured ? "编辑配置" : "配置来源", () => openEditor(row, plugin), !ready));
+            if (configured && ready && row.enabled) toolbar.append(action(status(row)[0] === "error" ? "重试抓取" : "立即抓取", "refresh", status(row)[0] === "error"));
+            if (configured && ready && !row.enabled) toolbar.append(action("启用抓取", "enable", true));
+            if (configured && row.enabled) toolbar.append(action("暂停", "pause"));
+            if (configured && !row.builtin) toolbar.append(action("归档", "archive"));
         }
         if (configured) {
-            const rss = element("a", "RSS 订阅", "ledger-button");
-            rss.href = "/rss/" + encodeURIComponent(row.id) + "/" + encodeURIComponent(row.id) + "_0.rss";
-            actions.append(rss);
+            const rss = el("a", "RSS", "inline-link");
+            const id = encodeURIComponent(row.id);
+            rss.href = `/rss/${id}/${id}_0.rss`;
+            toolbar.append(rss);
         }
-        if (actions.childElementCount) detail.append(actions);
-        if (!row.archived && configured) {
-            const schedule = element("form", "", "ledger-interval");
-            const intervalLabel = element("label", "间隔（分钟）");
-            const interval = element("input");
-            Object.assign(interval, {type: "number", min: "5", max: "10080", value: row.interval_minutes, required: true});
-            intervalLabel.append(interval);
-            const apply = element("button", "保存间隔", "ledger-button");
-            schedule.append(intervalLabel, apply);
-            schedule.addEventListener("submit", (event) => {
-                event.preventDefault();
-                update(row, apply, {action: "interval", interval: Number(interval.value)});
-            });
-            detail.append(schedule);
+        if (toolbar.childElementCount) detail.append(toolbar);
+
+        if (!configured && plugin?.description) detail.append(el("p", plugin.description, "work-description"));
+        if (configured) {
+            const facts = el("dl", "", "source-facts");
+            for (const [title, value] of [["最近尝试", row.last_attempt], ["最近成功", row.last_success], ["最近收录", row.last_new]]) {
+                const pair = el("div");
+                const valueNode = el("dd");
+                valueNode.append(time(value));
+                pair.append(el("dt", title), valueNode);
+                facts.append(pair);
+            }
+            detail.append(facts);
+            if (!row.archived) {
+                const schedule = el("form", "", "schedule-form");
+                const label = el("label", "间隔（分钟）");
+                const input = el("input");
+                Object.assign(input, {type: "number", min: "5", max: "10080", value: row.interval_minutes, required: true});
+                label.append(input);
+                const button = el("button", "保存间隔", "quiet-button");
+                button.type = "submit";
+                schedule.append(label, button);
+                schedule.addEventListener("submit", (event) => {
+                    event.preventDefault();
+                    apply(row, button, {action: "interval", interval: Number(input.value)});
+                });
+                detail.append(schedule);
+            }
         }
-        details.append(detail);
-        return details;
+        detail.append(el("p", "", "action-note"));
     }
 
-    function render() {
-        const query = search.value.trim().toLocaleLowerCase();
-        const filtered = rows.filter((row) =>
-            (selected === "all" ? !row.archived
-                : selected === "setup" ? !row.archived && row.configured === false
-                : status(row)[0] === selected)
-            && (!query || (row.label + " " + (row.pluginId || row.id)).toLocaleLowerCase().includes(query)));
-        const empty = query ? "没有匹配的来源，试试其他名称或 ID。" : {
-            all: "未发现来源插件。请安装插件，再刷新列表。", setup: "没有待配置的插件。", attention: "没有需要检查的来源。",
-            paused: "没有已暂停的来源。", archived: "还没有归档的来源。",
-        }[selected];
-        list.replaceChildren(...(filtered.length ? filtered.map(detailRow) : [element("p", empty, "ledger-empty")]));
-        count.textContent = "显示 " + filtered.length + " 个来源";
+    function clearMismatch() {
+        const visible = view === "queue"
+            ? [...rows.filter((r) => status(r)[0] === "error"), ...rows.filter((r) => status(r)[0] === "setup")]
+            : shownRows();
+        if (visible.some((r) => r.id === activeId)) return;
+        activeId = isNarrow.matches ? null : (visible[0]?.id ?? null);
+        drilled = false;
     }
+    function render() { renderList(); renderDetail(); }
 
     async function load() {
         if (loading) return false;
         loading = true;
-        reload.disabled = true;
+        select("reload").disabled = true;
         list.setAttribute("aria-busy", "true");
         try {
-            const result = await api("/api/admin/sources");
-            rows = result.items;
-            plugins = new Map((result.plugins || []).map((plugin) => [plugin.id, plugin]));
+            const data = await api("/api/admin/sources");
+            rows = data.items;
+            plugins = new Map((data.plugins || []).map((p) => [p.id, p]));
+            clearMismatch();
             render();
             return true;
         } catch (error) {
-            report(error.message, true);
+            report(error.message);
             if (!rows.length) {
-                list.replaceChildren(element("p", "暂时读不到来源，请刷新重试。", "ledger-empty"));
-                count.textContent = "读取失败";
+                list.replaceChildren(el("p", error.message, "list-message error-text"));
+                detail.replaceChildren(el("p", "无法读取来源状态。请刷新重试。", "list-message"));
+            } else {
+                const note = detail.querySelector(".action-note");
+                if (note) {
+                    note.textContent = error.message;
+                    note.classList.add("error-text");
+                }
             }
             return false;
         } finally {
+            select("reload").disabled = false;
             loading = false;
-            reload.disabled = false;
             list.setAttribute("aria-busy", "false");
         }
     }
 
-    async function update(row, button, payload) {
+    async function apply(row, button, body) {
         button.disabled = true;
+        const id = row.id;
         try {
-            const result = await api("/api/admin/sources/" + row.id, payload);
-            if (payload.action === "archive" || payload.action === "restore") opened.delete(row.id);
+            const result = await api("/api/admin/sources/" + encodeURIComponent(id), body);
             if (await load()) {
-                const refreshed = payload.action === "refresh";
-                report(refreshed ? (result.status === "in_progress" ? "该来源正在抓取。"
-                    : "已加入抓取队列。可稍后刷新查看结果。") : "已保存「" + row.label + "」。");
-                focusRow(row.id);
+                const message = body.action === "refresh" ? (result.status === "in_progress" ? "该来源正在抓取。" : "已加入抓取队列。") : "已保存。";
+                report(message);
+                const note = activeId === id && detail.querySelector(".action-note");
+                if (note) note.textContent = message;
+                restoreFocus(id);
             }
         } catch (error) {
-            report(error.message, true);
+            report(error.message);
+            const note = detail.querySelector(".action-note");
+            if (note) {
+                note.textContent = error.message;
+                note.classList.add("error-text");
+            }
         } finally {
             button.disabled = false;
         }
     }
 
-    function focusRow(id) {
-        (list.querySelector(`[data-source="${CSS.escape(id)}"] > summary`) || reload).focus();
+    function restoreFocus(priorId) {
+        if (isNarrow.matches && !drilled) {
+            (rowControl(priorId) || list.querySelector("button") || views.find((button) => button.dataset.view === view))?.focus();
+        } else focusHeading();
     }
 
-    const fields = document.querySelector("#plugin-options");
-
-    function draft() {
-        const options = Object.create(null);
-        for (const field of fields.querySelectorAll("[data-option]")) {
-            const key = field.dataset.option;
-            if (field.type === "checkbox") options[key] = field.checked;
-            else if (field.type === "number" && field.value !== "") options[key] = Number(field.value);
-            else if (field.value !== "") options[key] = field.value;
-        }
-        return {pluginId: editing?.plugin.id, options};
-    }
-
-    function enableButtons() {
-        preview.disabled = previewWorking || saving || !editing;
-        save.disabled = previewWorking || saving || !editing;
-    }
-
-    function invalidatePreview(message = "") {
-        previewVersion += 1;
-        previewWorking = false;
-        previewStatus.textContent = message;
-        previewStatus.classList.remove("is-error");
-        previewItems.replaceChildren();
-        previewItems.hidden = true;
-        enableButtons();
+    function switchView(next, focus = false) {
+        if (saving) return;
+        closeEdit();
+        view = next;
+        activeId = null;
+        drilled = false;
+        for (const button of views) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+        clearMismatch();
+        render();
+        if (focus) views.find((button) => button.dataset.view === view)?.focus();
     }
 
     function optionField(field, value) {
-        const label = element("label", "", field.type === "checkbox" ? "editor-check" : "");
-        const caption = element("span", field.label);
-        const control = element(field.type === "select" ? "select" : "input");
+        const label = el("label", "", field.type === "checkbox" ? "editor-check" : "");
+        const caption = el("span", field.label);
+        const control = el(field.type === "select" ? "select" : "input");
         control.dataset.option = field.key;
         control.required = Boolean(field.required) && field.type !== "checkbox";
         if (field.type === "select") {
@@ -274,13 +331,32 @@
         else if (current != null) control.value = current;
         if (field.type === "checkbox") label.append(control, caption);
         else label.append(caption, control);
-        if (field.description) label.append(element("small", field.description));
         return label;
     }
 
-    function openEditor(row, trigger) {
-        const plugin = plugins.get(row.pluginId || row.id);
-        if (!plugin?.available) return;
+    function draft() {
+        const options = Object.create(null);
+        for (const field of fields.querySelectorAll("[data-option]")) {
+            if (field.type === "checkbox") options[field.dataset.option] = field.checked;
+            else if (field.value !== "") options[field.dataset.option] = field.type === "number" ? Number(field.value) : field.value;
+        }
+        return {pluginId: editing?.plugin.id, options};
+    }
+    function enableButtons() {
+        preview.disabled = previewWorking || saving || !editing;
+        save.disabled = previewWorking || saving || !editing;
+        select("cancel-editor").disabled = saving;
+    }
+    function resetPreview(message = "") {
+        previewVersion++;
+        previewWorking = false;
+        previewStatus.textContent = message;
+        previewStatus.classList.remove("error-text");
+        previewItems.replaceChildren();
+        previewItems.hidden = true;
+        enableButtons();
+    }
+    function openEditor(row, plugin) {
         editing = {row, plugin};
         form.reset();
         editorError.textContent = "";
@@ -288,72 +364,55 @@
         let options = {};
         try { options = typeof row.options === "string" ? JSON.parse(row.options) : row.options; } catch (_) {}
         fields.replaceChildren(...(plugin.fields || []).map((field) => optionField(field, options?.[field.key])));
-        document.querySelector("#plugin-fields").hidden = !fields.childElementCount;
-        document.querySelector("#editor-title").textContent = row.configured === false ? "配置来源" : "编辑配置";
-        document.querySelector("#editor-identity").textContent = [row.label, plugin.id, plugin.version ? "v" + plugin.version : ""]
-            .filter(Boolean).join(" · ");
-        const intro = document.querySelector("#editor-intro");
-        intro.textContent = row.configured === false ? "保存后来源保持暂停，你可以在列表里启用。" : "";
-        intro.hidden = !intro.textContent;
-        const url = document.querySelector("#source-url");
-        url.textContent = row.url || "";
-        document.querySelector("#source-url-section").hidden = !row.url;
-        invalidatePreview();
-        dialog.showModal();
-        (fields.querySelector("[data-option]") || form.elements.interval).focus();
-        dialog.addEventListener("close", () => {
-            editing = null;
-            invalidatePreview();
-            if (trigger.isConnected) trigger.focus();
-        }, {once: true});
+        select("plugin-fields").hidden = !fields.childElementCount;
+        select("editor-title").textContent = row.configured === false ? "配置来源" : "编辑配置";
+        select("editor-identity").textContent = [row.label, plugin.id, plugin.version ? "v" + plugin.version : ""].filter(Boolean).join(" · ");
+        select("source-url").textContent = row.url || "";
+        select("source-url-section").hidden = !row.url;
+        save.textContent = row.configured === false ? "保存为暂停" : "保存配置";
+        detail.hidden = true;
+        editor.hidden = false;
+        resetPreview();
+        form.elements.interval.focus();
     }
-
-    function validatePreview() {
-        if (!editing || ![...fields.querySelectorAll("[data-option]")].every((field) => field.reportValidity())) return null;
-        return draft();
+    function closeEdit() {
+        if (!editing) return;
+        editing = null;
+        editor.hidden = true;
+        detail.hidden = false;
+        resetPreview();
     }
-
     async function runPreview() {
-        const config = validatePreview();
-        if (!config) return;
-        invalidatePreview("正在试抓…");
+        if (!editing || ![...fields.querySelectorAll("[data-option]")].every((field) => field.reportValidity())) return;
+        resetPreview("正在试抓…");
         const attempt = previewVersion;
         previewWorking = true;
         enableButtons();
         try {
-            const {count: total, items} = await api("/api/admin/preview", config);
-            if (attempt !== previewVersion || !dialog.open) return;
-            previewStatus.textContent = total ? (total === items.length ? `已解析 ${total} 条通知。`
-                : `已解析 ${total} 条通知，预览前 ${items.length} 条。`) : "已读到订阅源，当前没有通知。";
+            const {count, items} = await api("/api/admin/preview", draft());
+            if (attempt !== previewVersion) return;
+            previewStatus.textContent = count ? (count === items.length ? `试抓到 ${count} 条通知`
+                : `试抓到 ${count} 条通知，显示前 ${items.length} 条`) : "试抓成功，暂无通知";
             for (const item of items) {
-                const entry = element("li");
-                const url = typeof item.url === "string" && /^https?:\/\//i.test(item.url) ? item.url : "";
-                const caption = element(url ? "a" : "span", item.title);
-                if (url) {
-                    caption.href = url;
-                    caption.target = "_blank";
-                    caption.rel = "noopener noreferrer";
-                }
-                entry.append(caption);
-                if (item.publishedAt) entry.append(humanTime(item.publishedAt, true));
+                const entry = el("li");
+                const href = safeLink(item.url);
+                const title = el(href ? "a" : "span", item.title);
+                if (href) { title.href = href; title.target = "_blank"; title.rel = "noopener noreferrer"; }
+                entry.append(title);
+                if (item.publishedAt) entry.append(time(item.publishedAt));
                 previewItems.append(entry);
             }
             previewItems.hidden = !items.length;
         } catch (error) {
-            if (attempt !== previewVersion || !dialog.open) return;
+            if (attempt !== previewVersion) return;
             previewStatus.textContent = error.message;
-            previewStatus.classList.add("is-error");
+            previewStatus.classList.add("error-text");
         } finally {
-            if (attempt === previewVersion) {
-                previewWorking = false;
-                enableButtons();
-            }
+            if (attempt === previewVersion) { previewWorking = false; enableButtons(); }
         }
     }
-
     form.addEventListener("input", (event) => {
-        if (!event.target.matches("[data-option]")) return;
-        if (previewStatus.textContent) invalidatePreview("配置已变化，可重新试抓。");
+        if (event.target.matches("[data-option]") && previewStatus.textContent) resetPreview("配置已变化，可重新试抓。");
     });
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -365,10 +424,17 @@
         try {
             await api("/api/admin/sources/" + encodeURIComponent(row.id) + "/edit",
                 {options: draft().options, interval: Number(form.elements.interval.value)});
-            dialog.close();
+            closeEdit();
+            if (row.configured === false && view === "queue") {
+                view = "all";
+                for (const button of views) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+            }
             if (await load()) {
-                report("已保存「" + row.label + "」。");
-                focusRow(row.id);
+                const message = row.configured === false ? "已保存为暂停。" : "已保存配置。";
+                report(message);
+                const note = activeId === row.id && detail.querySelector(".action-note");
+                if (note) note.textContent = message;
+                restoreFocus(row.id);
             }
         } catch (error) {
             editorError.textContent = error.message;
@@ -377,22 +443,25 @@
             enableButtons();
         }
     });
-
-    function selectFilter(value) {
-        selected = value;
-        for (const option of filters) option.setAttribute("aria-pressed", String(option.dataset.filter === selected));
-    }
-
-    for (const option of filters) option.addEventListener("click", () => { selectFilter(option.dataset.filter); render(); });
-    search.addEventListener("input", render);
-    reload.addEventListener("click", async () => { if (await load()) report("来源状态已刷新。"); });
-    preview.addEventListener("click", runPreview);
-    for (const selector of ["#cancel-editor", "#close-editor"]) {
-        document.querySelector(selector).addEventListener("click", () => { if (!saving) dialog.close(); });
-    }
-    dialog.addEventListener("cancel", (event) => { if (saving) event.preventDefault(); });
-    document.querySelector(".ledger-help").addEventListener("click", () => {
-        document.querySelector("#installation").open = true;
+    for (const button of views) button.addEventListener("click", () => switchView(button.dataset.view));
+    for (const filter of [search, archived]) filter.addEventListener("input", () => {
+        if (!saving) { closeEdit(); clearMismatch(); render(); }
     });
+    select("source-back").addEventListener("click", () => {
+        if (saving) return;
+        const id = activeId;
+        if (editing) { closeEdit(); renderDetail(); focusHeading(); return; }
+        drilled = false; activeId = null;
+        render();
+        (rowControl(id) || views.find((button) => button.dataset.view === view))?.focus();
+    });
+    isNarrow.addEventListener("change", () => { if (!editing) clearMismatch(); render(); });
+    select("reload").addEventListener("click", async () => {
+        if (saving) return;
+        if (editing) closeEdit();
+        if (await load()) report("状态已刷新。");
+    });
+    select("cancel-editor").addEventListener("click", () => { if (!saving) { closeEdit(); renderDetail(); focusHeading(); } });
+    preview.addEventListener("click", runPreview);
     load();
 })();
