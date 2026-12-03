@@ -47,7 +47,7 @@ a { color: inherit; text-underline-offset: .17em; }
 .work-wordmark { color: inherit; font-size: 16px; font-weight: 690; text-decoration: none; white-space: nowrap; }
 .work-wordmark > span:last-child { margin-left: .25em; font-weight: 550; }
 .work-mark { color: var(--brand-mark); margin-right: 8px; font-size: 17px; }
-.workbar-title { color: var(--muted); border-left: 1px solid var(--line); padding-left: 14px; font-size: 13px; margin: 0; font-weight: 500; }
+.workbar-title { color: var(--muted); font-size: 13px; margin: 0; font-weight: 500; }
 .work-exit { margin-left: auto; white-space: nowrap; color: var(--accent); font-size: 13px; }
 .work-exit span { margin-left: .2em; }
 .work-toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 14px; }
@@ -87,11 +87,11 @@ a { color: inherit; text-underline-offset: .17em; }
 .source-choices > li + li { border-top: 1px solid var(--line); }
 .source-choice {
     display: flex; width: 100%; align-items: center; text-align: left;
-    justify-content: space-between; gap: 8px; padding: 11px 16px 11px 13px;
-    min-height: 63px; border: 0; border-left: 3px solid transparent; color: var(--ink); background: transparent;
+    justify-content: space-between; gap: 8px; padding: 11px 16px;
+    min-height: 63px; border: 0; color: var(--ink); background: transparent;
 }
 .source-choice:hover { background: var(--accent-muted); }
-.source-choice[aria-current="true"] { background: var(--accent-muted); border-left-color: var(--accent); }
+.source-choice[aria-current="true"] { background: var(--accent-muted); }
 .source-choice:focus-visible { outline-offset: -3px; }
 .choice-text { min-width: 0; display: grid; gap: 4px; }
 .choice-text strong { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -117,8 +117,8 @@ a { color: inherit; text-underline-offset: .17em; }
 .detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 16px 0 20px; }
 .inline-link { color: var(--accent); padding: 8px 5px; margin-inline: 3px; }
 .diagnosis {
-    color: var(--danger); background: var(--danger-muted); border-left: 3px solid currentColor;
-    padding: 10px 14px; overflow-wrap: anywhere; border-radius: var(--radius-control);
+    color: var(--danger); background: var(--danger-muted);
+    padding: 10px 17px; overflow-wrap: anywhere; border-radius: var(--radius-control);
 }
 .diagnosis h3 { margin: 0; font-size: 13px; }
 .diagnosis p { margin: 3px 0 0; }
