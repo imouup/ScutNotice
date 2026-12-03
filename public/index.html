@@ -8,6 +8,7 @@
     <link href="./assets/fontawesome/css/brands.css" rel="stylesheet" />
     <link rel="icon" href="assets/icon/favicon.png" />
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
     <script defer src="https://events.vercount.one/js"></script>
 </head>
 <body>
@@ -15,9 +16,9 @@
     <nav class="navbar">
         <h1 class = "navtitle">审问Notice</h1>
         <div class="navbar-right">
-            <a class="navlink" href="https://nyaku.moe" target="_blank">
+            <a class="navlink" href="https://nyaku.moe" target="_blank" rel="noopener noreferrer">
                 <span><i class="fa-solid fa-heart"></i>Blog</span></a>
-           <a class="navlink" href="https://github.com/imouup/ScutNotice" target="_blank">
+           <a class="navlink" href="https://github.com/imouup/ScutNotice" target="_blank" rel="noopener noreferrer">
                 <span><i class="fa-brands fa-github"></i>Github</span></a>
         </div>
     </nav>
@@ -27,13 +28,16 @@
         <p class="notice_description">这里提供了许多有用的 ❀ SCUT 的RSS订阅地址</p>
         <span>
             <p>RSS feed 最后一次更新时间为: </p>
-            <p id = "last_update_time" >....</p></span>
-        <p class="notice_description">通知每小时抓取一次，RSS feed仅在有新通知时更新。若未能更新说明 ❀ 又把服务器ip拉进黑名单了(≧﹏ ≦)</p>
+            <p id="last_update_time" aria-live="polite">加载中…</p></span>
+        <p class="notice_description">内置来源默认每小时检查一次。只有发现新通知时，RSS 的更新时间才会变更。</p>
         <p class="notice_description">项目需要维护，欢迎加入<a href="mailto:nanakoi@foxmail.com" style="color: var(--hl_blue);text-decoration: dashed">（Contact me）</a>或
             <a href="https://qm.qq.com/q/kmL9Qvp5DO" style="color: var(--hl_blue);text-decoration: dashed"> 加入交流群1056513274</a></p>
     </section>
-    <br>
-    <br>
+    <div class="notice public-links" aria-label="相关页面">
+        <a href="/api/v1/sources">来源 API</a>
+        <a href="/api/v1/notices">通知 API</a>
+        <a href="/admin">管理后台</a>
+    </div>
     <br>
     <!-- 教务处通知部分 -->
     <div class="hr_line">
@@ -47,22 +51,22 @@
     <section class="body_content">
         <h4>教务通知</h4>
         <ul>
-            <li>全部通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_0.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_0.rss</a></li>
-            <li>选课 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_1.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_1.rss</a></li>
-            <li>考试 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_2.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_2.rss</a></li>
-            <li>实践 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_3.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_3.rss</a></li>
-            <li>交流 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_4.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_4.rss</a></li>
-            <li>教师 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_5.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_5.rss</a></li>
-            <li>信息 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_6.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_6.rss</a></li>
+            <li>全部通知 &nbsp;&nbsp;&nbsp;<a href="/rss/jw/jw_0.rss" target="_blank" rel="noopener noreferrer">/rss/jw/jw_0.rss</a></li>
+            <li>选课 &nbsp;&nbsp;&nbsp;<a href="/rss/jw/jw_1.rss" target="_blank" rel="noopener noreferrer">/rss/jw/jw_1.rss</a></li>
+            <li>考试 &nbsp;&nbsp;&nbsp;<a href="/rss/jw/jw_2.rss" target="_blank" rel="noopener noreferrer">/rss/jw/jw_2.rss</a></li>
+            <li>实践 &nbsp;&nbsp;&nbsp;<a href="/rss/jw/jw_3.rss" target="_blank" rel="noopener noreferrer">/rss/jw/jw_3.rss</a></li>
+            <li>交流 &nbsp;&nbsp;&nbsp;<a href="/rss/jw/jw_4.rss" target="_blank" rel="noopener noreferrer">/rss/jw/jw_4.rss</a></li>
+            <li>教师 &nbsp;&nbsp;&nbsp;<a href="/rss/jw/jw_5.rss" target="_blank" rel="noopener noreferrer">/rss/jw/jw_5.rss</a></li>
+            <li>信息 &nbsp;&nbsp;&nbsp;<a href="/rss/jw/jw_6.rss" target="_blank" rel="noopener noreferrer">/rss/jw/jw_6.rss</a></li>
 
 
         </ul>
         <h4>学院通知</h4>
         <ul>
-            <li>全部通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/xy/xy_0.rss" target="_blank">scutnotice.nyaku.moe/rss/xy/xy_0.rss</a></li>
-            <li>选课 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/xy/xy_1.rss" target="_blank">scutnotice.nyaku.moe/rss/xy/xy_1.rss</a></li>
-            <li>考试 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/xy/xy_2.rss" target="_blank">scutnotice.nyaku.moe/rss/xy/xy_2.rss</a></li>
-            <li>信息 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/xy/xy_6.rss" target="_blank">scutnotice.nyaku.moe/rss/xy/xy_6.rss</a></li>
+            <li>全部通知 &nbsp;&nbsp;&nbsp;<a href="/rss/xy/xy_0.rss" target="_blank" rel="noopener noreferrer">/rss/xy/xy_0.rss</a></li>
+            <li>选课 &nbsp;&nbsp;&nbsp;<a href="/rss/xy/xy_1.rss" target="_blank" rel="noopener noreferrer">/rss/xy/xy_1.rss</a></li>
+            <li>考试 &nbsp;&nbsp;&nbsp;<a href="/rss/xy/xy_2.rss" target="_blank" rel="noopener noreferrer">/rss/xy/xy_2.rss</a></li>
+            <li>信息 &nbsp;&nbsp;&nbsp;<a href="/rss/xy/xy_6.rss" target="_blank" rel="noopener noreferrer">/rss/xy/xy_6.rss</a></li>
         </ul>
     </section>
     <br>
@@ -78,7 +82,7 @@
     <section class="body_content">
         <h4>校团委通知</h4>
         <ul>
-            <li>通知公告 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/youth/youth_0.rss" target="_blank">scutnotice.nyaku.moe/rss/youth/youth_0.rss</a></li>
+            <li>通知公告 &nbsp;&nbsp;&nbsp;<a href="/rss/youth/youth_0.rss" target="_blank" rel="noopener noreferrer">/rss/youth/youth_0.rss</a></li>
         </ul>
     </section>
     <br>
@@ -95,12 +99,12 @@
         <h4>统一门户通知</h4>
         <ul>
 
-            <li>公务通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_gw/myscut_gw_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_gw/myscut_gw_0.rss</a></li>
-            <li>事务通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_sw/myscut_sw_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_sw/myscut_sw_0.rss</a></li>
-            <li>学术通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_xs/myscut_xs_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_xs/myscut_xs_0.rss</a></li>
-            <li>行政公文 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_xz/myscut_xz_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_xz/myscut_xz_0.rss</a></li>
-            <li>党务公文 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_dw/myscut_dw_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_dw/myscut_dw_0.rss</a></li>
-            <li>校园新闻 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_news/myscut_news_0.rss" target="_blank">scutnotice.nyaku.moe/myscut_news/myscut_news_0.rss</a></li>
+            <li>公务通知 &nbsp;&nbsp;&nbsp;<a href="/rss/myscut_gw/myscut_gw_0.rss" target="_blank" rel="noopener noreferrer">/rss/myscut_gw/myscut_gw_0.rss</a></li>
+            <li>事务通知 &nbsp;&nbsp;&nbsp;<a href="/rss/myscut_sw/myscut_sw_0.rss" target="_blank" rel="noopener noreferrer">/rss/myscut_sw/myscut_sw_0.rss</a></li>
+            <li>学术通知 &nbsp;&nbsp;&nbsp;<a href="/rss/myscut_xs/myscut_xs_0.rss" target="_blank" rel="noopener noreferrer">/rss/myscut_xs/myscut_xs_0.rss</a></li>
+            <li>行政公文 &nbsp;&nbsp;&nbsp;<a href="/rss/myscut_xz/myscut_xz_0.rss" target="_blank" rel="noopener noreferrer">/rss/myscut_xz/myscut_xz_0.rss</a></li>
+            <li>党务公文 &nbsp;&nbsp;&nbsp;<a href="/rss/myscut_dw/myscut_dw_0.rss" target="_blank" rel="noopener noreferrer">/rss/myscut_dw/myscut_dw_0.rss</a></li>
+            <li>校园新闻 &nbsp;&nbsp;&nbsp;<a href="/rss/myscut_news/myscut_news_0.rss" target="_blank" rel="noopener noreferrer">/rss/myscut_news/myscut_news_0.rss</a></li>
 
 
         </ul>
@@ -109,6 +113,10 @@
     <br>
 
 
+<section class="body_content" id="plugin-feeds" hidden>
+    <h2>更多来源</h2>
+    <ul></ul>
+</section>
 <footer>
     <img src="assets/icon/sign.png" alt="sign" width="150px">
     <p>Powered by &#x2665; from <a href="https://nyaku.moe" style="color: var(--text_color);text-decoration: dashed">izNyaku</a></p>

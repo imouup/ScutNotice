@@ -1,5 +1,5 @@
-requests~=2.32.4
-pytz~=2025.2
+requests[socks]~=2.32.4
 Flask~=3.1.1
-feedgen~=1.0.0
-PySocks==1.7.1
+beautifulsoup4~=4.13
+defusedxml~=0.7
+waitress~=3.0

@@ -170,3 +170,79 @@ footer p {
         display: none; /* 小屏幕时隐藏 */
     }
 }
+/* Shared accents and interaction tokens for the public page and the dashboard. */
+:root {
+    --link-ink: #456575;
+    --tan-ink: #7d6045;
+    --rose-paper: #fff4ef;
+    --control-line: #a6876b;
+    --alert-ink: #9a463f;
+    --radius: 12px;
+}
+body { color: var(--text_color); }
+a { color: var(--link-ink); }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--link-ink);
+    outline-offset: 3px;
+}
+.body_content a, #last_update_time, mark { color: var(--link-ink); }
+.body_content a { overflow-wrap: anywhere; text-underline-offset: .18em; }
+.navlink, footer { color: var(--tan-ink); }
+.navbar { height: auto; align-items: center; }
+.notice span { flex-wrap: wrap; }
+.public-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--m); }
+hr { border-color: var(--primary); }
+.dashboard { max-width: 70rem; width: min(92%, 70rem); margin: var(--xl) auto 4rem; }
+.dashboard-intro h2 { font-size: clamp(1.85rem, 4vw, 2.75rem); margin: var(--s) 0; }
+.dashboard-intro p { line-height: 1.6; }
+.eyebrow { display: flex; gap: var(--s); align-items: center; color: var(--tan-ink); }
+.section-rule { margin: var(--xl) 0 var(--m); border-bottom: 1px dashed var(--control-line);
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s); padding-bottom: var(--s); }
+.section-rule h3 { margin: 0; }
+.source-grid, .form-grid { display: grid; gap: var(--m); }
+.source-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%, 19rem),1fr)); }
+.form-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%, 16rem),1fr)); }
+.wide { grid-column: 1/-1; }
+.notice-card { background: var(--card_bg); border: 1px solid #dfcdbf; border-radius: var(--radius);
+    padding: var(--m); min-width: 0; }
+.source-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s); }
+.source-heading h4 { margin: 0; overflow-wrap: anywhere; }
+.badge { border: 1px solid currentColor; border-radius: 1rem; padding: .15rem .5rem; font-size: .8rem; white-space: nowrap; }
+.badge-off, .source-type { color: var(--tan-ink); }
+.badge-working { color: var(--link-ink); }
+.badge-error, .error-note, .is-error { color: var(--alert-ink); }
+.source-type, .error-note { font-size: .875rem; }
+.source-dates { display: grid; grid-template-columns: auto 1fr; gap: var(--xs) var(--s);
+    font-size: .875rem; }
+.source-dates dd { margin: 0; font-variant-numeric: tabular-nums; }
+.source-actions, .schedule { display: flex; flex-wrap: wrap; gap: var(--s); align-items: center; }
+.schedule { margin-top: var(--s); }
+.schedule label { display: flex; flex-wrap: wrap; gap: var(--s); align-items: center; }
+.schedule input { width: 6rem; }
+.dashboard button, .dashboard input, .dashboard select {
+    color: var(--tan-ink); border: 1px solid var(--control-line); border-radius: 8px;
+    padding: .45rem .65rem; background: white; font: inherit; box-sizing: border-box;
+    min-height: 44px; max-width: 100%;
+}
+.dashboard button { cursor: pointer; }
+.dashboard button:hover { background: var(--rose-paper); }
+.dashboard button:disabled { cursor: default; opacity: .55; }
+.dashboard .primary-button { background: var(--link-ink); border-color: var(--link-ink); color: white; }
+.dashboard .primary-button:hover { background: #365563; }
+.dashboard-feedback:empty { display: none; }
+.dashboard-feedback { padding: var(--s) var(--m); border-left: 3px solid currentColor; color: var(--link-ink); }
+.dashboard-feedback.is-error { color: var(--alert-ink); }
+.source-form > p { margin-top: 0; }
+.source-form label { display: flex; flex-direction: column; gap: var(--xs); min-width: 0; }
+.source-form fieldset { border: 1px dashed var(--control-line); border-radius: 8px;
+    padding: var(--s) var(--m) var(--m); margin: var(--m) 0; min-width: 0; }
+.source-form button[type=submit] { margin-top: var(--m); }
+@media (max-width: 640px) {
+    .navbar { flex-wrap: wrap; padding-inline: 5%; row-gap: var(--s); }
+    .navbar h1 { font-size: clamp(2rem,10vw,3rem); margin: 0; }
+    .navbar-right { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s) var(--m); }
+    .navbar .navlink { display: inline-flex; align-items: center; min-height: 44px; margin: 0; font-size: 1rem; }
+    .notice, .body_content { width: 90%; }
+    .body_content ul { padding-inline-start: 1.25rem; }
+    .source-actions a { display: inline-flex; align-items: center; min-height: 44px; }
+}

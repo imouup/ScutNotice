@@ -13,3 +13,12 @@ data/*
 rsspublic/**/*
 !rsspublic/**/
 !rsspublic/**/.gitkeep
+
+# Local environments, private configuration and data
+.venv/
+.env
+.env.*
+headers/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

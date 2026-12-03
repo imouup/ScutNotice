@@ -1,0 +1,223 @@
+import base64
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree
+
+from scutnotice.engine import migrate, tick
+from scutnotice.sources import SourceError, fetch_jw, fetch_myscut, fetch_youth, fetch_html, feed_rows
+from scutnotice.store import Store
+from scutnotice.web import create_app
+
+
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.settings = {
+            "database": base / "cache.sqlite3", "headers_dir": base,
+            "admin_user": "mock-user", "admin_password": "mock-password",
+            "source_urls": ("https://example.test/index", "https://example.test/feed.xml"),
+            "campus_proxy": None, "legacy_tls": False,
+        }
+        self.store = Store(self.settings["database"])
+        self.app = create_app(self.settings, self.store)
+        self.client = self.app.test_client()
+        auth = base64.b64encode(b"mock-user:mock-password").decode()
+        self.admin = {"Authorization": f"Basic {auth}", "X-ScutNotice-Admin": "1"}
+        # Suppress actual upstream requests in integration tests.
+        for source in self.store.sources():
+            self.store.configure(source["id"], "pause")
+
+    def post(self, path, payload, headers=None):
+        return self.client.post("/api/admin/sources" + path, json=payload,
+                                headers=self.admin if headers is None else headers)
+
+    def source_payload(self, **updates):
+        return {"id": "example_one", "label": "新来源", "kind": "rss",
+                "url": self.settings["source_urls"][1], "interval": 60} | updates
+
+    @staticmethod
+    def item(ident="1234", title="A & B"):
+        return {"id": ident, "title": title, "publishedAt": "2026-10-11T00:00:00+08:00",
+                "tag": "2", "url": f"https://example.test/view?id={ident}&panel=1"}
+
+    def test_admin_auth_and_bad_inputs(self):
+        self.assertEqual(self.client.get("/admin").status_code, 401)
+        admin = self.client.get("/admin", headers=self.admin)
+        self.assertEqual(admin.status_code, 200)
+        self.assertIn("frame-ancestors 'none'", admin.headers["Content-Security-Policy"])
+        self.assertEqual(self.post("", self.source_payload(), headers={}).status_code, 401)
+        no_header = {"Authorization": self.admin["Authorization"]}
+        self.assertEqual(self.post("", self.source_payload(), no_header).status_code, 403)
+        self.assertEqual(self.post("", self.source_payload(url="https://other.test/feed")).status_code, 400)
+        self.assertEqual(self.post("", self.source_payload(interval=True)).status_code, 400)
+        self.assertEqual(self.post("/jw", {"action": []}).status_code, 400)
+        self.assertEqual(self.post("/jw", {"action": "archive"}).status_code, 409)
+        self.assertEqual(self.post("/jw", {"action": "refresh"}).status_code, 409)
+        self.assertEqual(self.client.post("/scut/edit_headers", json={}).status_code, 404)
+        no_admin = create_app(self.settings | {"admin_password": None}, self.store)
+        self.assertEqual(no_admin.test_client().get("/admin").status_code, 503)
+
+    def test_add_collect_archive_and_restore_without_restart(self):
+        self.assertEqual(self.post("", self.source_payload()).status_code, 201)
+        self.assertEqual(self.post("", self.source_payload()).status_code, 409)
+        self.assertTrue(tick(self.store, self.settings, lambda source, _: [self.item()]))
+        self.assertFalse(tick(self.store, self.settings, lambda *_: self.fail("not due")))
+        rss_path = "/rss/example_one/example_one_0.rss"
+        first = self.client.get(rss_path)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.mimetype, "application/rss+xml")
+        self.assertEqual(ElementTree.fromstring(first.data).findtext("channel/item/title"), "A & B")
+        self.assertEqual(self.client.get(rss_path, headers={"If-None-Match": first.headers["ETag"]}).status_code, 304)
+        self.assertEqual(self.post("/example_one", {"action": "archive"}).status_code, 200)
+        sources = self.client.get("/api/v1/sources").json["items"]
+        self.assertNotIn("example_one", {row["id"] for row in sources})
+        self.assertEqual(self.client.get(rss_path).data, first.data)
+        self.assertEqual(self.post("/example_one", {"action": "restore"}).status_code, 200)
+        self.assertEqual(self.post("/example_one", {"action": "interval", "interval": 20}).status_code, 200)
+        self.assertEqual(self.store.source("example_one")["interval_minutes"], 20)
+
+    def test_adapter_config(self):
+        cfg = {"row": "li", "title": "a", "link": "a[href]", "date": "time"}
+        self.assertEqual(self.post("", self.source_payload(kind="html", options=cfg)).status_code, 201)
+        self.assertEqual(self.post("", self.source_payload(id="bad_html", kind="html",
+                             options=cfg | {"row": "["})).status_code, 400)
+        edited = self.post("/example_one/edit", self.source_payload(kind="html", label="更新", options=cfg))
+        self.assertEqual(edited.status_code, 200)
+        self.assertEqual(self.store.source("example_one")["label"], "更新")
+        self.assertEqual(self.post("/jw/edit", self.source_payload()).status_code, 409)
+        public = self.client.get("/api/v1/sources")
+        self.assertEqual(public.status_code, 200)
+        self.assertNotIn(self.settings["source_urls"][1], public.get_data(as_text=True))
+        self.assertNotIn("mock", self.client.get("/api/admin/sources", headers=self.admin).get_data(as_text=True))
+
+    def test_no_change_failure_and_racing_state_preserve_feed(self):
+        self.post("/jw", {"action": "enable"})
+        tick(self.store, self.settings, lambda *_: [self.item()])
+        before = self.store.source("jw")
+        feed = self.client.get("/rss/jw/jw_0.rss").data
+        self.assertTrue(before["last_new"])
+        self.post("/jw", {"action": "refresh"})
+        tick(self.store, self.settings, lambda *_: [self.item()])
+        self.assertEqual(self.store.source("jw")["last_new"], before["last_new"])
+
+        def fail(*args):
+            raise SourceError("解析失败")
+
+        self.post("/jw", {"action": "refresh"})
+        last_success = self.store.source("jw")["last_success"]
+        tick(self.store, self.settings, fail)
+        after = self.store.source("jw")
+        self.assertEqual(after["last_success"], last_success)
+        self.assertEqual(after["last_error"], "解析失败")
+        self.assertEqual(self.client.get("/rss/jw/jw_0.rss").data, feed)
+
+        self.post("/jw", {"action": "refresh"})
+        parallel = Store(self.settings["database"])
+        self.assertEqual(self.store.claim("one")["id"], "jw")
+        self.assertIsNone(parallel.claim("two"))
+        self.assertEqual(self.post("/jw", {"action": "refresh"}).json["status"], "in_progress")
+        self.post("/jw", {"action": "pause"})
+        self.store.finish("jw", "one", [self.item("discarded")])
+        self.assertEqual(self.client.get("/rss/jw/jw_0.rss").data, feed)
+
+    def test_migrate_idempotent_with_old_rss_guid_and_api(self):
+        base = Path(self.tmp.name)
+        record = {"id": "123", "title": "期末 & 选课", "createTime": "2026.10.11", "tag": 2,
+                  "INTERNAL_DATA": "raw not public"}
+        (base / "jw_q.json").write_text(json.dumps({"123": record, "124": record | {"id": "124", "tag": 6}}))
+        (base / "jw_long.json").write_text(json.dumps({"123": record | {"tag": "2"}}))
+        (base / "lastUpdated.txt").write_text("2026-10-11T02:00:00+00:00")
+        self.assertEqual(migrate(self.store, base), 2)
+        self.assertEqual(migrate(self.store, base), 0)
+        reply = self.client.get("/rss/jw/jw_2.rss")
+        entries = ElementTree.fromstring(reply.data).findall("channel/item")
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].findtext("guid"),
+                         "https://jw.scut.edu.cn/zhinan/cms/article/view.do?type=posts&id=123")
+        self.assertEqual(entries[0].findtext("pubDate"), "Sun, 11 Oct 2026 00:00:00 +0800")
+        self.assertEqual(self.client.get("/lastUpdated").json["lastUpdated"], "2026-10-11T02:00:00+00:00")
+        public = self.client.get("/api/v1/notices?source=jw&limit=1")
+        self.assertNotIn("INTERNAL_DATA", public.get_data(as_text=True))
+        self.assertEqual(public.json["items"][0]["id"], "124")
+        self.assertEqual(public.json["nextOffset"], 1)
+        self.assertEqual(self.client.get("/api/v1/notices?source=jw&limit=1&offset=1").json["nextOffset"], None)
+        self.assertEqual(self.client.get("/api/v1/notices?limit=101").status_code, 400)
+        self.assertEqual(self.client.get("/api/v1/notices?source=gone").status_code, 404)
+        self.assertEqual(self.client.get("/rss/jw/xy_0.rss").status_code, 404)
+        self.assertEqual(self.client.get("/rss/xy/xy_3.rss").status_code, 404)
+
+    def test_migration_atomic_on_bad_file(self):
+        base = Path(self.tmp.name)
+        (base / "jw_long.json").write_text('{"123":{"title":"test","tag":2}}')
+        (base / "youth_long.json").write_text("broken")
+        with self.assertRaises(ValueError):
+            migrate(self.store, base)
+        self.assertFalse(self.store.notices())
+
+    def test_home_preserves_news_url_and_legacy_tags(self):
+        home = self.client.get("/")
+        with home:
+            self.assertIn("/rss/myscut_news/myscut_news_0.rss", home.get_data(as_text=True))
+        for src in self.client.get("/api/v1/sources").json["items"]:
+            for feed in src["feeds"]:
+                self.assertEqual(self.client.get(feed["url"]).status_code, 200)
+
+
+class AdapterTests(unittest.TestCase):
+    def test_builtin_jw(self):
+        def fetch(method, url, **kwargs):
+            self.assertEqual(method, "POST")
+            self.assertEqual(kwargs["params"]["category"], 1)
+            return b'{"list":[{"id":123,"title":"<b>Title</b>","createTime":"2026.11.03","tag":1}]}'
+        result = fetch_jw({"id": "xy", "kind": "jw"}, fetch)[0]
+        self.assertEqual(result["title"], "Title")
+        self.assertEqual(result["tag"], "1")
+        self.assertEqual(result["id"], "123")
+
+    def test_myscut_session_failure_and_normalization(self):
+        src = {"id": "myscut_news", "kind": "myscut", "url": "https://my.scut.edu.cn"}
+        with self.assertRaises(SourceError):
+            fetch_myscut(src, lambda *args, **kwargs: b'{"status":"logged_out"}')
+
+        def fetch(method, url, **kwargs):
+            self.assertEqual(kwargs["json"]["TYPE_NAME"], "校园新闻")
+            return b'{"list":[{"RESOURCE_ID":9,"PIM_TITLE":"title","CREATE_TIME":0,"TYPE_NAME":"news"}]}'
+        result = fetch_myscut(src, fetch)[0]
+        self.assertEqual(result["publishedAt"], "1970-01-01T08:00:00+08:00")
+        self.assertTrue(result["url"].endswith("#act=up/pim/showpim&id=9"))
+
+    def test_youth_link_and_invalid_list(self):
+        src = {"url": "https://www2.scut.edu.cn/youth/tzgg/list.htm"}
+        with self.assertRaises(SourceError):
+            fetch_youth(src, lambda *_: b"<body>Login</body>")
+        result = fetch_youth(src, lambda *_: b'<ul class="main-list"><li>'
+                      b'<a href="/youth/c100/page.htm"><div class="title"><span>News</span></div></a>'
+                      b'<div class="date">2026-04-20</div></li></ul>')[0]
+        self.assertEqual(result["url"], "https://www2.scut.edu.cn/youth/c100/page.htm")
+
+    def test_rss_atom_and_disallowed_link(self):
+        base = "https://example.test/feed"
+        data = b'<rss><channel><item><title>One</title><link>/note</link></item></channel></rss>'
+        self.assertEqual(feed_rows(data, base)[0]["url"], "https://example.test/note")
+        atom = b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>A</id><title>B</title><link href="/c"/></entry></feed>'
+        self.assertEqual(feed_rows(atom, base)[0]["id"], "A")
+        with self.assertRaises(SourceError):
+            feed_rows(data.replace(b"/note", b"javascript:alert(1)"), base)
+
+    def test_html_selectors(self):
+        cfg = {"row": ".notes li", "link": "a", "title": "a", "date": "time"}
+        src = {"url": "https://example.test/ann/index", "options": cfg}
+        html = b'<ul class="notes"><li><a href="note">Test</a><time datetime="2026-04-20">Today</time></li></ul>'
+        result = fetch_html(src, lambda *_: html)[0]
+        self.assertEqual(result["url"], "https://example.test/ann/note")
+        self.assertEqual(result["publishedAt"], "2026-04-20T00:00:00+08:00")
+        with self.assertRaises(SourceError):
+            fetch_html(src, lambda *_: b"<div>new markup</div>")
+
+
+if __name__ == "__main__":
+    unittest.main()

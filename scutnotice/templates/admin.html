@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>来源管理 · 审问Notice</title>
+    <link rel="icon" href="/assets/icon/favicon.png">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/admin.js" defer></script>
+</head>
+<body>
+<header class="admin-header">
+    <nav class="navbar" aria-label="主导航">
+        <h1 class="navtitle">审问Notice</h1>
+        <div class="navbar-right"><a class="navlink" href="/">返回订阅页</a></div>
+    </nav>
+</header>
+<main class="dashboard">
+    <div class="dashboard-intro">
+        <p class="eyebrow"><img src="/assets/icon/star.svg" alt="" width="20" height="20"> 审问Notice 后台</p>
+        <h2>来源管理</h2>
+        <p>添加来源、调整抓取频率，或暂停不再需要监看的站点。暂停不会中断已有订阅。</p>
+    </div>
+
+    <p class="dashboard-feedback" id="feedback" role="status" aria-atomic="true"></p>
+
+    <section aria-labelledby="sources-heading">
+        <div class="section-rule">
+            <h3 id="sources-heading">正在管理</h3>
+            <button type="button" id="reload">刷新状态</button>
+        </div>
+        <div id="sources" class="source-grid"><p>正在加载来源…</p></div>
+    </section>
+
+    <section aria-labelledby="add-heading">
+        <div class="section-rule"><h3 id="add-heading">添加来源</h3></div>
+        <form class="notice-card source-form" id="add-source">
+            <p id="allow-note">只有部署配置里批准的地址可以添加。已有地址可以直接添加，无须重启。</p>
+            <div class="form-grid">
+                <label>来源名称<input name="label" maxlength="80" placeholder="例如：图书馆通知" required></label>
+                <label>来源 ID<input name="id" pattern="[a-z][a-z0-9_\-]{1,39}" maxlength="40"
+                      placeholder="例如：library" aria-describedby="id-note" required>
+                      <small id="id-note">用小写字母开头，添加后不可更改</small></label>
+                <label>适配器<select name="kind"><option value="rss">RSS / Atom</option><option value="html">网页列表</option></select></label>
+                <label>间隔（分钟）<input name="interval" type="number" min="5" max="10080" value="60" required></label>
+                <label class="wide">来源地址<select name="url" aria-describedby="allow-note" required></select></label>
+            </div>
+            <fieldset id="selectors" hidden disabled>
+                <legend>网页 CSS 选择器</legend>
+                <div class="form-grid">
+                    <label>通知条目<input name="row" maxlength="200" placeholder="例如：.notices li" required></label>
+                    <label>条目内的链接<input name="link" maxlength="200" placeholder="a[href]" required></label>
+                    <label>条目内的标题<input name="title" maxlength="200" placeholder="a" required></label>
+                    <label>条目内的日期（可选）<input name="date" maxlength="200" placeholder="time"></label>
+                </div>
+            </fieldset>
+            <button type="submit" class="primary-button" disabled>添加并启用</button>
+            <button type="button" id="cancel-edit" hidden>取消编辑</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>

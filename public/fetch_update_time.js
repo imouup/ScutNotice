@@ -1,31 +1,29 @@
-// 获取最后一次更新时间
-window.onload = function() {
-    // 后端API的地址，你需要替换成你自己的实际地址
-    const apiUrl = 'https://scutnotice.nyaku.moe/lastUpdated';
-
-    // 使用 fetch API 向后端请求数据
-    fetch(apiUrl)
-        .then(response => {
-            // 检查请求是否成功
-            if (!response.ok) {
-                throw new Error('Network response was not ok ' + response.statusText);
-            }
-            // 将响应体解析为JSON格式
-            return response.json();
-        })
-        .then(data => {
-            // 获取用于显示更新时间的HTML元素
-            const lastUpdatedElement = document.getElementById('last_update_time');
-            // 将从后端获取的日期字符串转换为Date对象
-            const lastUpdatedDate = new Date(data.lastUpdated);
-            // 将日期格式化为本地可读的字符串，并更新到页面上
-            lastUpdatedElement.textContent = lastUpdatedDate.toLocaleString('zh-CN');
-        })
-        .catch(error => {
-            // 如果请求过程中发生任何错误，在控制台打印错误信息
-            console.error('获取最后更新时间失败:', error);
-            // 同时在页面上向用户显示加载失败
-            const lastUpdatedElement = document.getElementById('last_update_time');
-            lastUpdatedElement.textContent = '加载失败';
-        });
-};
+document.addEventListener("DOMContentLoaded", () => {
+    const updated = document.querySelector("#last_update_time");
+    const fmt = new Intl.DateTimeFormat("zh-CN", {
+        dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Shanghai"
+    });
+    async function get(path) {
+        const res = await fetch(path, {headers: {"Accept": "application/json"}});
+        if (!res.ok) throw new Error("请求失败");
+        return res.json();
+    }
+    get("/lastUpdated").then(({lastUpdated}) => {
+        updated.textContent = lastUpdated ? fmt.format(new Date(lastUpdated)) + "（北京时间）" : "暂无新通知";
+    }).catch(() => { updated.textContent = "暂时无法读取"; });
+    get("/api/v1/sources").then(({items}) => {
+        const known = new Set([...document.querySelectorAll("a[href^='/rss/']")].map(a => a.getAttribute("href")));
+        const section = document.querySelector("#plugin-feeds");
+        for (const source of items) {
+            const feed = source.feeds.find(({tag}) => tag === "0");
+            if (!feed || known.has(feed.url)) continue;
+            const item = document.createElement("li");
+            const link = document.createElement("a");
+            link.href = feed.url;
+            link.textContent = source.name;
+            item.append(link);
+            section.querySelector("ul").append(item);
+            section.hidden = false;
+        }
+    }).catch(() => { /* Built-in feed addresses remain available. */ });
+});

@@ -1,193 +1,60 @@
-# ScutNotice 项目文档
+# ScutNotice 部署与接口
 
-## 1. 项目简介
+## 替换现有部署
 
-ScutNotice 是一个针对华南理工大学（SCUT）各类通知信息的抓取与聚合系统。它能够自动抓取教务处、统一门户（MyScut）以及校团委的通知公告，对数据进行去重和持久化存储，并自动生成标准的 RSS 订阅源文件，方便用户通过 RSS 阅读器通过订阅及时获取校园资讯。
+1. 备份旧 `data/`、RSS 快照、反向代理配置和自行维护的上游登录配置。不要将密码、Cookie、代理凭据或持久化数据库放进 Git。
+2. 安装依赖后，先设置目标 `SCUTNOTICE_DB`（可选），在空闲时段执行 `python -m scutnotice migrate /路径/到旧/data`。只迁移允许由此站点发布的数据，因为导入后的标题与文章链接将通过 RSS 和 API 公开。迁移读取 `*_long.json`、`*_q.json` 和 `lastUpdated.txt`；同一来源按 ID 去重，历史长存储优先。可以重跑，不会覆盖已导入记录。任一文件结构不合法时整批不写入。迁移不会读取旧会话文件，也不会联网。若只有 RSS 文件，保留旧目录备查；当前迁移不把旧 XML 当作数据库导入源。
+3. 在内部端口启动 `python -m scutnotice serve --port 8080`，以和生产相同的反向代理配置检查首页、后台以及旧 URL，例如 `/rss/jw/jw_0.rss`、`/rss/jw/jw_2.rss` 和 `/rss/myscut_news/myscut_news_0.rss`。检查相同条目的 URL / GUID 和订阅有效性。RSS 最近 500 条以原文章 URL 为 GUID；数据库不因此删历史，可用 API 分页访问。
+4. 经验证后，将原有域名的 HTTP(S) 请求转发至新服务，替换旧的静态 RSS 直出和 `/lastUpdated` 转发。停用旧 n8n 计划和旧的两个 Flask 服务。无需要求订阅者换地址。建议保留旧服务和文件备份直到确认迁移无误；回退可将反代切回先前的上游。
 
-## 2. 系统架构
+服务默认只监听回环地址。远程后台务必放在 **HTTPS** 反向代理后，建议再限制管理 IP 或用额外的身份认证和速率限制。API 不配跨域授权或管理端共享缓存；管理写请求需要 Basic 身份认证、JSON 和 `X-ScutNotice-Admin: 1`。如需单独部署工作进程，可用 `serve --no-worker` 加 `python -m scutnotice worker`，两者使用同一个本机 SQLite 文件和配置。Worker 大约每五秒从库中领取任务，不需要重启才能启停来源。
 
-本项目采用微服务架构思想，包含两个运行在不同端口的 Flask Web 服务：
+| 环境变量 | 用途 |
+| --- | --- |
+| `SCUTNOTICE_DB` | SQLite 路径，默认 `data/scutnotice.sqlite3`。请使用持久本地卷，备份用 SQLite backup 而非拷贝运行中的 DB 单文件。 |
+| `SCUTNOTICE_ADMIN_USER` | 登录用户名，默认 `admin`。 |
+| `SCUTNOTICE_ADMIN_PASSWORD` | 管理密码，未设置则禁用管理页面与 API。请从部署凭据存储注入。 |
+| `SCUTNOTICE_CAMPUS_PROXY` | 可选的可信校园访问代理，比如 `socks5h://proxy.example:1080`。仅用于自带的 SCUT 适配器，不用于新增来源。 |
+| `SCUTNOTICE_HEADERS_DIR` | 默认 `data/headers`。自行放置私有 JSON 请求头（`jw_headers.json`、`myscut_headers.json`、`youth_headers.json`）；文件可在进程运行时更新，建议以原子重命名替换并限制文件权限。系统不会通过后台返回这些值。 |
+| `SCUTNOTICE_MYSCUT_LEGACY_TLS` | 只有确认校园门户需要兼容旧 TLS 时才设为 `1`；只作用于 MySCUT，仍验证证书。 |
+| `SCUTNOTICE_SOURCE_URLS` | 空格分隔的精确公共 HTTPS 地址白名单，只加入已核验且允许聚合发布的来源。新增白名单地址需重启读取部署配置；白名单内的来源可在后台即时热插拔。不要列入内网、重定向地址或带有授权令牌的 URL。 |
 
-1.  **抓取与接口服务 (Data Getter)**
-    *   **文件**: `dataGet.py`
-    *   **端口**: `5000`
-    *   **职责**: 提供外部访问 API，负责执行具体的爬虫逻辑，维护数据存储，并在检测到新数据时请求 RSS 服务进行更新。
-2.  **RSS 生成服务 (RSS Generator)**
-    *   **文件**: `rss.py`
-    *   **端口**: `5001`
-    *   **职责**: 接收抓取服务的更新指令，读取本地存储的通知数据，生成 XML 格式的 RSS 文件。
+抓取失败不会覆盖旧 RSS 或成功时间。管理页分别展示最近尝试、最近成功与最近新增。统一门户首次部署时默认暂停；配置授权的访问方式后，再在后台启用确有权转发的栏目。这样不会在新部署时默认使用学校登录状态抓取内容。切勿把仅限登录的内容发布到无身份验证的站点。受限部署可在反代上对整个站点加访问控制。
 
-### 目录结构说明
+## 来源适配器
 
+- **教务处**：`jw` 和 `xy`。教务处分类：0 全部、1 选课、2 考试、3 实践、4 交流、5 教师、6 信息；学院分类：0、1、2、6。
+- **统一门户**：`myscut_gw` 公务、`myscut_sw` 事务、`myscut_xz` 行政、`myscut_dw` 党务、`myscut_xs` 学术、`myscut_news` 新闻。分类为 0。
+- **校团委**：`youth`，分类为 0。
+- **RSS / Atom**：支持 RSS 2.0 及 Atom，用上游 ID 或链接去重，归并到分类 0。
+- **网页列表**：配置通知条目及条目中的链接、标题、可选日期 CSS 选择器；例如 `.notices li`、`a[href]`、`a`、`time`。日期可使用标签内 `datetime` 属性。适用于 HTML 返回的内容，不运行页面 JavaScript。新适配器可以在 `scutnotice/sources.py` 注册；后台不会从网络下载或执行插件代码。
+
+服务访问上游时不跟随重定向；自定义来源只能抓部署者批准的精确 URL，不携带校园凭据。每次最多读 4 MiB，并设置连接及读取超时。内置 JSON 端点查询首 50 条；迁移保留当前的历史通知，首次部署不主动遍历所有历史页。
+
+## 公开 JSON API
+
+`GET /api/v1/sources` 返回 `items`，每项包含 `id`、`name`、`refreshEnabled`、`intervalMinutes`、`lastSuccessfulFetchAt`、`lastNewNoticeAt` 以及 `feeds`（`tag`、`name`、`url`）。不可从 API 读取 Cookie、调度凭据或原始校内数据。
+
+`GET /api/v1/notices` 参数：
+
+| 参数 | 默认 | 含义 |
+| --- | --- | --- |
+| `source` | 全部 | 来源 ID，如 `jw` |
+| `tag` | 不筛选 | 需要同时指定来源（0 表示全部） |
+| `limit` | 25 | 1–100 |
+| `offset` | 0 | 0–100000 |
+
+响应示例：
+
+```json
+{
+  "items": [
+    {"source":"jw","id":"123","title":"考试安排","publishedAt":"2026-10-11T00:00:00+08:00","tag":"2","url":"https://jw.scut.edu.cn/example"}
+  ],
+  "limit":25,
+  "offset":0,
+  "nextOffset":null
+}
 ```
-ScutNotice/
-├── data/                   # 数据存储目录
-│   ├── *_q.json            # Quick Storage: 缓存最近一次抓取的数据，用于增量比对
-│   ├── *_long.json         # Long Storage: 持久化存储的历史全量数据
-│   └── lastUpdated.txt     # 记录最后一次更新的时间戳
-├── headers/                # 请求头配置目录 (Cookie 等)
-│   ├── jw_headers.json
-│   ├── myscut_headers.json
-│   └── youth_headers.json
-├── rsspublic/              # 生成的 RSS 文件存放目录 (对外发布)
-│   ├── jw/, myscut_*/, ...
-├── public/                 # 静态资源目录 (前端页面等)
-├── scrabbler.py            # 核心爬虫类与逻辑实现
-├── dataGet.py              # 抓取服务入口
-├── rss.py                  # RSS 服务入口
-├── requirements.txt        # 项目依赖
-└── README.md               # 项目说明
-```
 
-## 3. 核心功能与逻辑
-
-### 3.1 数据抓取逻辑 (`scrabbler.py`)
-
-系统使用 `Scrabbler` 类封装了所有平台的抓取逻辑。核心流程如下：
-
-1.  **请求 (Request)**: 使用 `requests` 库发送 HTTP 请求。针对统一门户使用了自定义 SSL Context (`Low_secure_HttpAdapter`) 以兼容老旧服务器加密算法。支持 SOCKS5 代理（硬编码配置）。
-2.  **解析 (Parse)**: 
-    *   **教务/统一门户**: 解析 JSON 响应。
-    *   **校团委**: 使用 `re` 正则表达式解析 HTML 页面。
-3.  **比对 (Compare)**: 将新抓取的数据 ID 与 `*_q.json` (内存中也有缓存) 进行比对，识别新增通知。
-4.  **存储 (Storage)**:
-    *   更新 `*_q.json` 为最新状态。
-    *   将新增数据追加合并到 `*_long.json` 中。
-5.  **反馈**: 返回抓取结果及 `WhetherNew` 标志（1表示有更新，0表示无）。
-
-### 3.2 RSS 生成逻辑 (`rss.py`)
-
-RSS 服务监听 `5001` 端口。当 `dataGet` 检测到新数据时，会 POST 请求 `http://127.0.0.1:5001/update`。
-
-*   **读取**: 从 `data/*_long.json` 读取全量数据。
-*   **排序**: 按 `createTime` 倒序排列。
-*   **生成**: 使用 `feedgen` 库生成 RSS 2.0 XML 文件。
-*   **输出**: 文件保存在 `rsspublic/{name}/` 目录下。
-
-## 4. API 接口文档
-
-### 4.1 抓取服务 API (Host: `127.0.0.1:5000`)
-
-#### 4.1.1 获取教务处通知
-*   **Endpoint**: `/scut/jwnotice`
-*   **Method**: `GET`
-*   **描述**: 抓取教务处或学院通知。
-*   **参数**:
-
-| 参数名 | 类型 | 必填 | 默认值 | 描述 |
-| :--- | :--- | :--- | :--- | :--- |
-| `name` | string | 是 | - | `jw` (教务处) 或 `xy` (学院) |
-| `tag` | int | 否 | 0 | 分类标签 (见下文附录) |
-| `pageNum` | int | 否 | 1 | 页码 |
-| `pageSize`| int | 否 | 15 | 每页数量 |
-
-*   **响应示例**:
-    ```json
-    {
-      "getre": [
-        {"message": "Scrabble successful", "WhetherNew": 1, "NewData": {...}},
-        200
-      ],
-      "update_re": {...} // RSS更新结果
-    }
-    ```
-
-#### 4.1.2 获取统一门户通知
-*   **Endpoint**: `/scut/myscut_notice`
-*   **Method**: `GET`
-*   **描述**: 抓取 MyScut 门户各类公文通知。
-*   **参数**:
-
-| 参数名 | 类型 | 必填 | 默认值 | 描述 |
-| :--- | :--- | :--- | :--- | :--- |
-| `name` | string | 是 | - | 可选值: `myscut_gw` (公务), `myscut_sw` (事务), `myscut_xz` (行政), `myscut_dw` (党务), `myscut_xs` (学术), `myscut_news` (新闻) |
-| `pageNum` | int | 否 | 1 | 页码 |
-
-#### 4.1.3 获取校团委通知
-*   **Endpoint**: `/scut/youth_notice`
-*   **Method**: `GET`
-*   **描述**: 抓取华南理工大学校团委网站通知公告。
-*   **参数**:
-
-| 参数名 | 类型 | 必填 | 默认值 | 描述 |
-| :--- | :--- | :--- | :--- | :--- |
-| `name` | string | 否 | `youth` | 固定为 youth |
-| `pageNum` | int | 否 | 1 | 页码 (对应 list.htm, list2.htm...) |
-
-#### 4.1.4 修改 Headers 配置
-*   **Endpoint**: `/scut/edit_headers`
-*   **Method**: `POST`
-*   **Content-Type**: `application/json`
-*   **描述**: 动态更新保存在 `headers/` 目录下的 JSON 配置文件（通常用于更新 Cookie）。
-*   **Body**:
-    ```json
-    {
-      "platform": "jw", // 或 "myscut", "youth"
-      "headers": {
-        "Cookie": "new_cookie_value...",
-        "User-Agent": "..."
-      }
-    }
-    ```
-
-### 4.2 RSS 服务 API (Host: `127.0.0.1:5001`)
-
-#### 4.2.1 触发 RSS 更新
-*   **Endpoint**: `/update`
-*   **Method**: `POST`
-*   **Content-Type**: `application/json`
-*   **描述**: 这是一个内部接口，通常由 `dataGet.py` 调用，用于触发特定频道的 RSS 文件重新生成。
-*   **Body**:
-    ```json
-    {
-      "name": "jw",    // 频道名称
-      "multi": 1,      // 是否包含多个 tags (0/1)
-      "tag_num": 6     // tag 最大索引值
-    }
-    ```
-
-#### 4.2.2 获取系统最后更新时间
-*   **Endpoint**: `/lastUpdated`
-*   **Method**: `GET`
-*   **描述**: 获取任何频道最后一次触发更新的时间。
-
-## 5. 附录：数据字典
-
-### 5.1 教务通知 (`jw`) Tags 定义
-| Tag ID |含义 |
-| :--- | :--- |
-| 0 | 全部教务通知 |
-| 1 | 选课 |
-| 2 | 考试 |
-| 3 | 实践 |
-| 4 | 交流 |
-| 5 | 教师 |
-| 6 | 信息 |
-
-### 5.2 学院通知 (`xy`) Tags 定义
-| Tag ID | 含义 |
-| :--- | :--- |
-| 0 | 全部学院通知 |
-| 1 | 选课 |
-| 2 | 考试 |
-| 6 | 信息 |
-
-## 6. 部署与运行
-
-**环境依赖**:
-Python 3.8+
-安装依赖包: `pip install -r requirements.txt`
-
-**启动步骤**:
-需要同时启动两个服务进程：
-
-1.  启动 RSS 服务:
-    ```bash
-    python rss.py
-    ```
-2.  启动 抓取主服务:
-    ```bash
-    python dataGet.py
-    ```
-
-**注意**: 若部署在内网环境抓取公网/校内网数据，请检查 `scrabbler.py` 中的 `_load_proxy` 方法，确保 SOCKS5 代理配置正确，或在不需要代理的环境下将其移除。
+记录按通知时间倒序（无日期最后），相同时间按来源与 ID 固定排序。参数非法为 400，未知来源为 404。归档保留的历史仍可通过已知来源 ID 访问。旧内部写接口 `/update`、`/scut/edit_headers` 及旧触发抓取接口均不再对外提供。
