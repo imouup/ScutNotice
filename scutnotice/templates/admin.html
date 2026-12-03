@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="theme-color" content="#f7f2e9">
+    <meta name="theme-color" content="#ffffff">
     <title>来源管理 · 审问Notice</title>
     <link rel="icon" href="/assets/icon/favicon.png">
     <link rel="stylesheet" href="/style.css">
@@ -25,20 +25,10 @@
 <main class="ledger-shell dashboard">
     <section class="ledger-hero" aria-labelledby="page-title">
         <div>
-            <p class="ledger-kicker">SCUT NOTICE <span aria-hidden="true">/</span> 管理后台</p>
             <h1 id="page-title">来源管理</h1>
-            <p class="hero-description">管理校园通知来源，查看上次抓取结果。</p>
+            <p class="hero-description">每个来源由一个网站插件提供。</p>
         </div>
-        <button type="button" class="ledger-button ledger-primary" id="open-editor" disabled>
-            <span aria-hidden="true">＋</span> 新增来源
-        </button>
-    </section>
-
-    <section class="ledger-overview" aria-label="来源概况">
-        <div><span>当前来源</span><strong id="metric-total">—</strong></div>
-        <div><span>运行中</span><strong id="metric-running">—</strong></div>
-        <div><span>需要检查</span><strong id="metric-attention">—</strong></div>
-        <div><span>已暂停</span><strong id="metric-paused">—</strong></div>
+        <a class="ledger-help" href="#installation">安装插件说明</a>
     </section>
 
     <section class="ledger-panel" aria-labelledby="sources-title">
@@ -46,6 +36,7 @@
             <h2 id="sources-title" class="visually-hidden">来源台账</h2>
             <div class="ledger-filters" aria-label="按状态筛选">
                 <button type="button" data-filter="all" aria-pressed="true">全部来源</button>
+                <button type="button" data-filter="setup" aria-pressed="false">待配置</button>
                 <button type="button" data-filter="attention" aria-pressed="false">需要检查</button>
                 <button type="button" data-filter="paused" aria-pressed="false">已暂停</button>
                 <button type="button" data-filter="archived" aria-pressed="false">已归档</button>
@@ -63,7 +54,7 @@
         </div>
         <p class="ledger-feedback" id="feedback" role="status" aria-atomic="true"></p>
         <div class="ledger-head" aria-hidden="true">
-            <span>来源</span><span>状态</span><span>最近成功</span><span></span>
+            <span>来源插件</span><span>状态</span><span>最近成功</span><span></span>
         </div>
         <div id="sources" class="ledger-list" aria-busy="true">
             <p class="ledger-empty">正在加载来源…</p>
@@ -72,43 +63,40 @@
             <span id="row-count">正在读取来源</span><span>时间均为北京时间</span>
         </div>
     </section>
+    <details class="ledger-install" id="installation">
+        <summary>安装或移除网站插件</summary>
+        <p>请让部署者审查插件代码，并将插件包放进服务器的插件目录。无需重启，点一下刷新就能查看新发现的插件。后台不能上传代码或从网址安装。</p>
+        <p>移除插件会停止抓取，现有 RSS 和通知记录保留。<a href="https://github.com/imouup/ScutNotice/blob/refactor/n8n-free-source-dashboard/doc.md">插件开发与部署文档 ↗</a></p>
+    </details>
 </main>
 
 <dialog class="source-editor" id="editor" aria-labelledby="editor-title">
     <form id="source-form">
         <header class="editor-heading">
             <div>
-                <p class="ledger-kicker">来源配置</p>
-                <h2 id="editor-title">新增来源</h2>
+                <h2 id="editor-title">配置来源</h2>
+                <p class="editor-identity" id="editor-identity"></p>
             </div>
             <button type="button" class="ledger-button editor-close" id="close-editor" aria-label="关闭来源配置">×</button>
         </header>
         <div class="editor-body">
+            <p class="editor-intro" id="editor-intro"></p>
             <div class="editor-fields">
-                <label>来源名称<input name="label" maxlength="80" placeholder="例如：图书馆通知" required></label>
-                <label>来源 ID<input name="id" pattern="[a-z][a-z0-9_\-]{1,39}" maxlength="40"
-                      placeholder="例如：library" aria-describedby="id-note" required>
-                      <small id="id-note">小写字母开头，保存后不可更改</small></label>
-                <label>适配器<select name="kind"><option value="rss">RSS / Atom</option><option value="html">网页列表</option></select></label>
                 <label>抓取间隔（分钟）<input name="interval" type="number" min="5" max="10080" value="60" required></label>
-                <label class="editor-wide">来源地址<select name="url" aria-describedby="allow-note" required></select>
-                    <small id="allow-note">地址来自部署者批准的列表。</small>
-                </label>
-            </div>
-            <fieldset id="selectors" class="editor-selectors" hidden disabled>
-                <legend>网页 CSS 选择器</legend>
-                <div class="editor-fields">
-                    <label>通知条目<input name="row" maxlength="200" placeholder=".notices li" required></label>
-                    <label>条目内的链接<input name="link" maxlength="200" placeholder="a[href]" required></label>
-                    <label>条目内的标题<input name="title" maxlength="200" placeholder="a" required></label>
-                    <label>条目内的日期（可选）<input name="date" maxlength="200" placeholder="time"></label>
+                <div class="editor-source-url" id="source-url-section" hidden>
+                    <span>来源地址</span>
+                    <span id="source-url"></span>
                 </div>
+            </div>
+            <fieldset class="editor-selectors" id="plugin-fields" hidden>
+                <legend>插件设置</legend>
+                <div class="editor-fields" id="plugin-options"></div>
             </fieldset>
             <section class="preview-panel" aria-labelledby="preview-title">
                 <div class="preview-heading">
                     <div>
                         <h3 id="preview-title">试抓预览</h3>
-                        <p id="preview-hint">先核对解析结果。试抓不会保存数据或启动定时任务。</p>
+                        <p id="preview-hint">先核对解析结果。试抓不会写入通知，也不会改变抓取状态。</p>
                     </div>
                     <button type="button" id="preview" class="ledger-button">试抓</button>
                 </div>
@@ -119,7 +107,7 @@
         </div>
         <footer class="editor-footer">
             <button type="button" id="cancel-editor" class="ledger-button">取消</button>
-            <button type="submit" id="save-editor" class="ledger-button ledger-primary" disabled>确认添加</button>
+            <button type="submit" id="save-editor" class="ledger-button ledger-primary" disabled>保存配置</button>
         </footer>
     </form>
 </dialog>

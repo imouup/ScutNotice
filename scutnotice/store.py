@@ -12,6 +12,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
  id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL,
  interval_minutes INTEGER NOT NULL, options TEXT NOT NULL DEFAULT '{}',
+ plugin_config_version INTEGER NOT NULL DEFAULT 1, feed_tags TEXT NOT NULL DEFAULT '{}',
  enabled INTEGER NOT NULL DEFAULT 1, builtin INTEGER NOT NULL DEFAULT 0,
  archived INTEGER NOT NULL DEFAULT 0, next_run REAL NOT NULL DEFAULT 0,
  claimed_until REAL, run_token TEXT, last_attempt TEXT, last_success TEXT,
@@ -48,6 +49,12 @@ class Store:
         with self.db() as db:
             db.execute("PRAGMA journal_mode = WAL")
             db.executescript(SCHEMA)
+            db.execute("BEGIN IMMEDIATE")
+            old_columns = {row["name"] for row in db.execute("PRAGMA table_info(sources)")}
+            if "plugin_config_version" not in old_columns:
+                db.execute("ALTER TABLE sources ADD COLUMN plugin_config_version INTEGER NOT NULL DEFAULT 1")
+            if "feed_tags" not in old_columns:
+                db.execute("ALTER TABLE sources ADD COLUMN feed_tags TEXT NOT NULL DEFAULT '{}'")
             db.executemany("""INSERT OR IGNORE INTO sources
                 (id,label,kind,url,interval_minutes,builtin,enabled)
                 VALUES(?,?,?,?,60,1,?)""",
@@ -69,12 +76,27 @@ class Store:
             db.execute("""INSERT INTO sources (id,label,kind,url,interval_minutes,options)
                 VALUES (?,?,?,?,?,?)""", (ident, label, kind, url, interval, json.dumps(options)))
 
-    def update_plugin(self, ident, label, kind, url, interval, options):
+    def save_plugin(self, plugin, interval, options):
         with self.db() as db:
-            done = db.execute("""UPDATE sources SET label=?,kind=?,url=?,interval_minutes=?,options=?,
-                next_run=0,run_token=NULL,claimed_until=NULL WHERE id=? AND builtin=0 AND archived=0""",
-                (label, kind, url, interval, json.dumps(options), ident))
-            return done.rowcount != 0
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM sources WHERE id=?", (plugin.id,)).fetchone()
+            encoded = json.dumps(options, ensure_ascii=False)
+            feeds = (json.loads(row["feed_tags"]) if row else {}) | dict(plugin.feeds)
+            if not row:
+                if plugin.kind != "community":
+                    return "not_found"
+                db.execute("""INSERT INTO sources
+                    (id,label,kind,url,interval_minutes,options,plugin_config_version,feed_tags,enabled)
+                    VALUES(?,?,?,?,?,?,?,?,0)""", (plugin.id, plugin.name, plugin.kind, plugin.url, interval,
+                                                   encoded, plugin.config_version, json.dumps(feeds)))
+                return "created"
+            if row["builtin"] or row["archived"] or row["kind"] != plugin.kind:
+                return "blocked"
+            db.execute("""UPDATE sources SET label=?,url=?,interval_minutes=?,options=?,plugin_config_version=?,
+                       feed_tags=?,next_run=0,run_token=NULL,claimed_until=NULL WHERE id=?""",
+                       (plugin.name, plugin.url, interval, encoded, plugin.config_version,
+                        json.dumps(feeds), plugin.id))
+            return "saved"
 
     def configure(self, ident, action, interval=None):
         with self.db() as db:
@@ -104,14 +126,16 @@ class Store:
                            WHERE id=?""", (interval, interval, ident))
             return "ok"
 
-    def claim(self, token, now=None):
+    def claim(self, token, now=None, eligible_ids=None):
         now = time.time() if now is None else now
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("""SELECT * FROM sources
+            candidates = db.execute("""SELECT * FROM sources
              WHERE enabled=1 AND archived=0 AND next_run<=?
               AND (claimed_until IS NULL OR claimed_until<=?)
-             ORDER BY next_run, rowid LIMIT 1""", (now, now)).fetchone()
+             ORDER BY next_run, rowid""", (now, now))
+            row = next((candidate for candidate in candidates
+                        if eligible_ids is None or candidate["id"] in eligible_ids), None)
             if row is None:
                 return None
             db.execute("UPDATE sources SET last_attempt=?, claimed_until=?, run_token=? WHERE id=?",
@@ -130,7 +154,12 @@ class Store:
             count += new.rowcount
         return count
 
-    def finish(self, ident, token, items=(), error=None):
+    def release(self, ident, token):
+        with self.db() as db:
+            db.execute("""UPDATE sources SET next_run=0, claimed_until=NULL, run_token=NULL
+                          WHERE id=? AND run_token=?""", (ident, token))
+
+    def finish(self, ident, token, items=(), error=None, feeds=()):
         now = iso_now()
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -139,6 +168,9 @@ class Store:
             if not row:
                 return
             changes = None if error else self._insert(db, ident, items)
+            if changes is not None and feeds:
+                db.execute("UPDATE sources SET feed_tags=? WHERE id=?",
+                           (json.dumps(json.loads(row["feed_tags"]) | dict(feeds)), ident))
             # A failed grab never modifies the last good snapshot or timestamps.
             db.execute("""UPDATE sources SET next_run=?, claimed_until=NULL, run_token=NULL,
                        last_success=CASE WHEN ? IS NULL THEN ? ELSE last_success END,

@@ -1,7 +1,7 @@
 """Public RSS and JSON API; authenticated administration."""
+import json
 import os
 import re
-import sqlite3
 from datetime import datetime
 from email.utils import format_datetime
 from hmac import compare_digest
@@ -12,15 +12,14 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree as XML
 
 from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory, url_for
-from soupsieve import SelectorSyntaxError, compile as css_compile
 from werkzeug.exceptions import HTTPException
 
-from .sources import BUILTINS, TAG_NAMES, SourceError, fetch_notices, safe_link
+from .source_plugins import LEGACY_KINDS, Registry, run_plugin, source_state
+from .sources import BUILTINS, TAG_NAMES, SourceError
 from .store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
 TAGS = {ident: tuple(str(tag) for tag in tags) for ident, _, _, _, tags, _ in BUILTINS}
-SOURCE_ID = re.compile(r"[a-z][a-z0-9_-]{1,39}")
 VALID_ACTIONS = {"enable", "pause", "archive", "restore", "refresh", "interval"}
 
 
@@ -33,6 +32,7 @@ def read_settings():
         "admin_user": os.getenv("SCUTNOTICE_ADMIN_USER", "admin"),
         "admin_password": os.getenv("SCUTNOTICE_ADMIN_PASSWORD"),
         "source_urls": tuple(dict.fromkeys(os.getenv("SCUTNOTICE_SOURCE_URLS", "").split())),
+        "plugin_dir": os.getenv("SCUTNOTICE_PLUGIN_DIR"),
     }
 
 
@@ -63,20 +63,26 @@ def feed_xml(source, entries):
     return XML.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
+def source_feeds(row):
+    return ({tag: TAG_NAMES[tag] for tag in TAGS.get(row["id"], ("0",))}
+            | json.loads(row.get("feed_tags", "{}")))
+
+
 def publish_source(row):
     return {
         "id": row["id"], "name": row["label"], "refreshEnabled": bool(row["enabled"]),
         "intervalMinutes": row["interval_minutes"], "lastSuccessfulFetchAt": row["last_success"],
         "lastNewNoticeAt": row["last_new"], "feeds": [
-            {"tag": tag, "name": TAG_NAMES[tag], "url": url_for("rss", ident=row["id"], ident_file=row["id"], tag=tag)}
-            for tag in TAGS.get(row["id"], ("0",))],
+            {"tag": tag, "name": label, "url": url_for("rss", ident=row["id"], ident_file=row["id"], tag=tag)}
+            for tag, label in source_feeds(row).items()],
     }
 
 
-def create_app(settings=None, store=None, preview_fetch=fetch_notices):
+def create_app(settings=None, store=None, preview_fetch=None, registry=None):
     settings = read_settings() if settings is None else settings
     store = store or Store(settings["database"])
     store.initialize()
+    registry = registry or Registry(settings)
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
     app.json.ensure_ascii = False
@@ -135,10 +141,8 @@ def create_app(settings=None, store=None, preview_fetch=fetch_notices):
 
     @app.get("/rss/<ident>/<ident_file>_<tag>.rss")
     def rss(ident, ident_file, tag):
-        if ident_file != ident or tag not in TAGS.get(ident, ("0",)):
-            abort(404)
         source = store.source(ident)
-        if not source:
+        if not source or ident_file != ident or tag not in source_feeds(source):
             abort(404)
         entries = store.notices(ident, None if tag == "0" else tag, limit=500)
         response = Response(feed_xml(source, entries), mimetype="application/rss+xml")
@@ -156,9 +160,10 @@ def create_app(settings=None, store=None, preview_fetch=fetch_notices):
     def public_notices():
         ident = request.args.get("source")
         tag = request.args.get("tag")
-        if ident is not None and not store.source(ident):
+        source = store.source(ident) if ident is not None else None
+        if ident is not None and not source:
             return error(404, "来源不存在")
-        if tag and (not ident or tag not in TAGS.get(ident, ("0",))):
+        if tag and (not source or tag not in source_feeds(source)):
             return error(400, "筛选分类时需指定匹配的来源")
         try:
             limit, offset = int(request.args.get("limit", 25)), int(request.args.get("offset", 0))
@@ -182,55 +187,71 @@ def create_app(settings=None, store=None, preview_fetch=fetch_notices):
     def admin_sources():
         if (denied := authorize()) is not None:
             return denied
-        return jsonify(items=store.sources(include_archived=True), allowedUrls=settings["source_urls"])
+        stored = store.sources(include_archived=True)
+        snapshot = registry.snapshot(stored)
+        configured = {row["id"] for row in stored}
+        rows = [row | {"configured": True} for row in stored]
+        for plugin in snapshot.values():
+            if plugin.id in configured:
+                continue
+            rows.append({"id": plugin.id, "label": plugin.name, "kind": plugin.kind, "url": plugin.url,
+                         "options": "{}", "enabled": False, "builtin": False, "archived": False,
+                         "configured": False, "interval_minutes": plugin.interval,
+                         "claimed_until": None, "last_attempt": None, "last_success": None, "last_new": None,
+                         "last_count": None, "last_error": None})
+        for row in rows:
+            row["pluginStatus"], row["pluginError"] = source_state(row, snapshot, settings)
+            row["pluginId"] = row["id"]
+        return jsonify(items=rows, plugins=[plugin.metadata() for plugin in snapshot.values()],
+                       pluginIssues=[{"id": ident, "error": message} for ident, message in registry.issues],
+                       allowedUrls=settings["source_urls"])
 
-    def parse_plugin(data):
+    def draft_source(ident, data):
         if not isinstance(data, dict):
             raise ValueError("无效的 JSON 对象")
-        kind, url = data.get("kind"), data.get("url")
-        if kind not in ("rss", "html"):
-            raise ValueError("请选择 RSS / Atom 或网页列表适配器")
-        if not safe_link(url) or url not in settings["source_urls"]:
-            raise ValueError("请选择部署配置中已批准的地址")
-        if urlsplit(url).scheme != "https" or urlsplit(url).fragment:
-            raise ValueError("来源必须使用无片段的 HTTPS 地址")
-        options = data.get("options", {})
-        if kind == "html":
-            if not isinstance(options, dict):
-                raise ValueError("页面来源需要 CSS 选择器")
-            options = {key: options.get(key) for key in ("row", "link", "title", "date")}
-            labels = {"row": "通知条目", "link": "链接", "title": "标题", "date": "日期"}
-            for key, value in options.items():
-                if key == "date" and value in (None, ""):
-                    continue
-                if not isinstance(value, str) or not 1 <= len(value.strip()) <= 200:
-                    raise ValueError(f"「{labels[key]}」选择器应为 1–200 字")
-                try:
-                    css_compile(value)
-                except SelectorSyntaxError:
-                    raise ValueError(f"「{labels[key]}」CSS 选择器无效") from None
-        else:
-            options = {}
-        return kind, url, options
+        if not isinstance(ident, str):
+            raise ValueError("请指定已安装的来源插件")
+        plugin = registry.snapshot(store.sources(include_archived=True)).get(ident)
+        if not plugin or not plugin.available or not plugin.configurable:
+            raise ValueError("该来源插件未安装、不可用或不支持自定义配置")
+        if plugin.kind in LEGACY_KINDS and plugin.url not in settings["source_urls"]:
+            raise ValueError("旧来源地址不在部署白名单内")
+        if (("url" in data and data["url"] != plugin.url) or ("id" in data and data["id"] != ident)
+                or ("pluginId" in data and data["pluginId"] != ident)):
+            raise ValueError("来源 ID 和地址由网站插件定义，不可改动")
+        existing = store.source(ident)
+        if existing and existing["archived"]:
+            raise ValueError("归档来源需要先恢复")
+        try:
+            options = plugin.options(data.get("options", {}))
+        except ValueError as exc:
+            raise ValueError(str(exc) if plugin.kind in LEGACY_KINDS else "插件配置格式或取值不正确") from None
+        except (Exception, SystemExit):
+            raise ValueError("插件无法验证此配置") from None
+        return plugin, options
 
     @app.post("/api/admin/preview")
     def preview():
         if (denied := authorize()) is not None:
             return denied
+        data = request.get_json(silent=True)
         try:
-            kind, url, options = parse_plugin(request.get_json(silent=True))
+            plugin, options = draft_source(data.get("pluginId") if isinstance(data, dict) else None, data)
         except ValueError as exc:
             return error(400, str(exc))
         if not preview_slot.acquire(blocking=False):
             return error(429, "已有来源正在试抓，请稍后再试")
         try:
-            items = preview_fetch({"id": "preview", "kind": kind, "url": url, "options": options},
-                                  settings | {"preview": True, "campus_proxy": None, "legacy_tls": False})
+            source = {"id": plugin.id, "kind": plugin.kind, "url": plugin.url, "options": options}
+            preview_settings = settings | {"preview": True, "campus_proxy": None, "legacy_tls": False}
+            items = preview_fetch(source, preview_settings) if preview_fetch else run_plugin(plugin, source, preview_settings)
+            current = registry.snapshot(store.sources(include_archived=True)).get(plugin.id)
+            if not current or not current.available or current.fingerprint != plugin.fingerprint:
+                return error(409, "来源插件在试抓时发生变化，请刷新后重试")
         except SourceError as exc:
             return error(422, str(exc))
-        except Exception:
-            # Do not leak upstream payloads, addresses, or exception bodies.
-            return error(502, "无法连接或解析该来源，请检查地址及页面格式")
+        except (Exception, SystemExit):
+            return error(502, "无法连接或解析该来源，请检查插件和页面格式")
         finally:
             preview_slot.release()
         return jsonify(count=len(items), items=[
@@ -240,31 +261,31 @@ def create_app(settings=None, store=None, preview_fetch=fetch_notices):
         ])
 
     @app.post("/api/admin/sources")
-    @app.post("/api/admin/sources/<edit_id>/edit")
-    def create_source(edit_id=None):
+    def retire_generic_sources():
+        if (denied := authorize()) is not None:
+            return denied
+        return error(410, "来源必须由部署者安装网站插件，不再支持任意网址或适配器绑定")
+
+    @app.post("/api/admin/sources/<ident>/edit")
+    def configure_site(ident):
         if (denied := authorize()) is not None:
             return denied
         data = request.get_json(silent=True)
         try:
-            kind, url, options = parse_plugin(data)
+            plugin, options = draft_source(ident, data)
         except ValueError as exc:
             return error(400, str(exc))
-        ident, title, interval = edit_id or data.get("id"), data.get("label"), data.get("interval")
-        if not isinstance(ident, str) or not SOURCE_ID.fullmatch(ident):
-            return error(400, "来源 ID 需为 2–40 位小写字母、数字、下划线或连字符，以字母开头")
-        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 80:
-            return error(400, "名称限 1–80 字")
+        interval = data.get("interval", plugin.interval)
         if type(interval) is not int or not 5 <= interval <= 10080:
             return error(400, "间隔限 5–10080 分钟")
-        if edit_id is not None:
-            if not store.update_plugin(ident, title.strip(), kind, url, interval, options):
-                return error(409, "只能编辑未归档的自定义来源")
-            return jsonify(id=ident)
-        try:
-            store.add(ident, title.strip(), kind, url, interval, options)
-        except sqlite3.IntegrityError:
-            return error(409, "来源 ID 已存在，可恢复已归档来源")
-        return jsonify(id=ident), 201
+        with registry.lock:
+            current = registry.snapshot(store.sources(include_archived=True)).get(ident)
+            if not current or not current.available or current.fingerprint != plugin.fingerprint:
+                return error(409, "来源插件刚刚发生变化，请刷新后再试")
+            result = store.save_plugin(plugin, interval, options)
+        if result not in ("created", "saved"):
+            return error(409, "此来源当前不可配置")
+        return jsonify(id=ident, configured=True), 201 if result == "created" else 200
 
     @app.post("/api/admin/sources/<ident>")
     def change_source(ident):
@@ -276,6 +297,11 @@ def create_app(settings=None, store=None, preview_fetch=fetch_notices):
         action, interval = body["action"], body.get("interval")
         if action == "interval" and (type(interval) is not int or not 5 <= interval <= 10080):
             return error(400, "间隔限 5–10080 分钟")
+        if action in ("enable", "refresh"):
+            row = store.source(ident)
+            snapshot = registry.snapshot(store.sources(include_archived=True))
+            if row and source_state(row, snapshot, settings)[0] != "ready":
+                return error(409, "请先恢复可用的来源插件和配置")
         status = store.configure(ident, action, interval)
         if status == "not_found":
             return error(404, "来源不存在")

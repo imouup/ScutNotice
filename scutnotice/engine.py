@@ -5,35 +5,57 @@ import uuid
 from datetime import datetime, timezone
 from threading import Event
 
-from .sources import SourceError, fetch_notices, from_legacy
+from .source_plugins import Registry, run_plugin, source_state
+from .sources import SourceError, from_legacy
 
 LOGGER = logging.getLogger(__name__)
 
 
-def tick(store, settings, fetch=fetch_notices):
+def tick(store, settings, fetch=None, registry=None):
+    registry = registry or Registry(settings)
+    available_rows = store.sources(include_archived=True)
+    snapshot = registry.snapshot(available_rows)
+    eligible = {row["id"] for row in available_rows if row["enabled"] and not row["archived"]
+                and source_state(row, snapshot, settings)[0] == "ready"}
+    if not eligible:
+        return False
     token = uuid.uuid4().hex
-    source = store.claim(token)
+    source = store.claim(token, eligible_ids=eligible)
     if not source:
         return False
+    plugin = snapshot[source["id"]]
+    if source_state(source, snapshot, settings)[0] != "ready":
+        store.release(source["id"], token)
+        return False
+
+    items, error = (), None
     try:
-        items = fetch(source, settings)
+        items = fetch(source, settings) if fetch else run_plugin(plugin, source, settings)
     except SourceError as exc:
-        store.finish(source["id"], token, error=str(exc))
-    except Exception as exc:
+        error = str(exc)
+    except (Exception, SystemExit) as exc:
         # Do not print exception bodies: requests often embeds URLs/proxy auth.
         name = type(exc).__name__
         LOGGER.warning("Refresh failed for %s (%s)", source["id"], name)
-        store.finish(source["id"], token, error=f"连接或解析失败（{name}）")
-    else:
-        store.finish(source["id"], token, items=items)
+        error = f"连接或解析失败（{name}）"
+
+    # Publish only results from the current content-keyed plugin. An in-flight
+    # old fetch may finish, but it cannot change subscriptions after a hot swap.
+    with registry.lock:
+        current = registry.snapshot(store.sources(include_archived=True)).get(source["id"])
+        if not current or not current.available or current.fingerprint != plugin.fingerprint:
+            store.release(source["id"], token)
+        else:
+            store.finish(source["id"], token, items=items, error=error, feeds=plugin.feeds)
     return True
 
 
-def work(store, settings, stop=None):
+def work(store, settings, stop=None, registry=None):
     stop = stop or Event()
+    registry = registry or Registry(settings)
     while not stop.is_set():
         try:
-            if tick(store, settings):
+            if tick(store, settings, registry=registry):
                 continue
         except Exception as exc:
             LOGGER.error("Scheduler error (%s)", type(exc).__name__)

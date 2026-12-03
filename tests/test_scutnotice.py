@@ -40,6 +40,12 @@ class ServiceTests(unittest.TestCase):
         return {"id": "example_one", "label": "新来源", "kind": "rss",
                 "url": self.settings["source_urls"][1], "interval": 60} | updates
 
+    def add_legacy(self, ident="example_one", kind="rss", options=None):
+        url = self.settings["source_urls"][0 if kind == "html" else 1]
+        self.store.add(ident, "存量来源", kind, url, 60, options or {})
+        self.store.configure(ident, "pause")
+        return url
+
     @staticmethod
     def item(ident="1234", title="A & B"):
         return {"id": ident, "title": title, "publishedAt": "2026-10-11T00:00:00+08:00",
@@ -53,8 +59,9 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.post("", self.source_payload(), headers={}).status_code, 401)
         no_header = {"Authorization": self.admin["Authorization"]}
         self.assertEqual(self.post("", self.source_payload(), no_header).status_code, 403)
-        self.assertEqual(self.post("", self.source_payload(url="https://other.test/feed")).status_code, 400)
-        self.assertEqual(self.post("", self.source_payload(interval=True)).status_code, 400)
+        self.assertEqual(self.post("", self.source_payload(url="https://other.test/feed")).status_code, 410)
+        self.add_legacy()
+        self.assertEqual(self.post("/example_one/edit", {"interval": True}).status_code, 400)
         self.assertEqual(self.post("/jw", {"action": []}).status_code, 400)
         self.assertEqual(self.post("/jw", {"action": "archive"}).status_code, 409)
         self.assertEqual(self.post("/jw", {"action": "refresh"}).status_code, 409)
@@ -65,6 +72,8 @@ class ServiceTests(unittest.TestCase):
     def test_preview_is_authenticated_bounded_and_read_only(self):
         self.post("/jw", {"action": "enable"})
         tick(self.store, self.settings, lambda *_: [self.item()])
+        self.add_legacy()
+        self.add_legacy("example_html", "html", {"row": "li", "link": "a", "title": "a"})
         previous = self.store.sources(include_archived=True)
         notices = self.store.notices()
         called = []
@@ -75,12 +84,12 @@ class ServiceTests(unittest.TestCase):
 
         browser = create_app(self.settings, self.store, preview_fetch=fetch).test_client()
         path = "/api/admin/preview"
-        sample = {"kind": "rss", "url": self.settings["source_urls"][1]}
+        sample = {"pluginId": "example_one"}
         self.assertEqual(browser.post(path, json=sample).status_code, 401)
         self.assertEqual(browser.post(path, json=sample,
             headers={"Authorization": self.admin["Authorization"]}).status_code, 403)
-        for body in (sample | {"kind": "myscut"}, sample | {"url": "https://unexpected.test/a"},
-                     sample | {"kind": "html", "options": {"row": "["}}):
+        for body in (sample | {"pluginId": "myscut_gw"}, sample | {"url": "https://unexpected.test/a"},
+                     {"pluginId": "example_html", "options": {"row": "[", "link": "a", "title": "a"}}):
             self.assertEqual(browser.post(path, json=body, headers=self.admin).status_code, 400)
         self.assertFalse(called)
         reply = browser.post(path, json=sample, headers=self.admin)
@@ -89,8 +98,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(reply.json["count"], 11)
         self.assertEqual(len(reply.json["items"]), 5)
         self.assertEqual(len(reply.json["items"][0]["title"]), 300)
-        html = {"kind": "html", "url": self.settings["source_urls"][0],
-                "options": {"row": "li", "link": "a[href]", "title": "a"}}
+        html = {"pluginId": "example_html", "options": {"row": "li", "link": "a[href]", "title": "a"}}
         self.assertEqual(browser.post(path, json=html, headers=self.admin).status_code, 200)
         self.assertEqual(called[1][0]["options"]["row"], "li")
         self.assertTrue(called[1][1]["preview"])
@@ -100,22 +108,24 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.store.notices(), notices)
 
     def test_preview_errors_and_empty_results(self):
+        self.add_legacy()
+        self.add_legacy("example_html", "html", {"row": "li", "link": "a", "title": "a"})
         def fetch(source, settings):
             if source["url"].endswith("index"):
                 raise SourceError("未找到通知列表")
             return []
         browser = create_app(self.settings, self.store, preview_fetch=fetch).test_client()
         failed = browser.post("/api/admin/preview", headers=self.admin,
-                              json={"kind": "rss", "url": self.settings["source_urls"][0]})
+                              json={"pluginId": "example_html", "options": {"row": "li", "link": "a", "title": "a"}})
         self.assertEqual(failed.status_code, 422)
         self.assertEqual(failed.json["error"], "未找到通知列表")
         empty = browser.post("/api/admin/preview", headers=self.admin,
-                             json={"kind": "rss", "url": self.settings["source_urls"][1]})
+                             json={"pluginId": "example_one"})
         self.assertEqual(empty.json, {"count": 0, "items": []})
 
-    def test_add_collect_archive_and_restore_without_restart(self):
-        self.assertEqual(self.post("", self.source_payload()).status_code, 201)
-        self.assertEqual(self.post("", self.source_payload()).status_code, 409)
+    def test_legacy_collect_archive_and_restore_without_restart(self):
+        self.add_legacy()
+        self.assertEqual(self.post("/example_one", {"action": "enable"}).status_code, 200)
         self.assertTrue(tick(self.store, self.settings, lambda source, _: [self.item()]))
         self.assertFalse(tick(self.store, self.settings, lambda *_: self.fail("not due")))
         rss_path = "/rss/example_one/example_one_0.rss"
@@ -132,15 +142,17 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.post("/example_one", {"action": "interval", "interval": 20}).status_code, 200)
         self.assertEqual(self.store.source("example_one")["interval_minutes"], 20)
 
-    def test_adapter_config(self):
+    def test_legacy_site_config(self):
         cfg = {"row": "li", "title": "a", "link": "a[href]", "date": "time"}
-        self.assertEqual(self.post("", self.source_payload(kind="html", options=cfg)).status_code, 201)
-        self.assertEqual(self.post("", self.source_payload(id="bad_html", kind="html",
-                             options=cfg | {"row": "["})).status_code, 400)
-        edited = self.post("/example_one/edit", self.source_payload(kind="html", label="更新", options=cfg))
+        self.add_legacy(kind="html", options=cfg)
+        bad = self.post("/example_one/edit", {"options": cfg | {"row": "["}})
+        self.assertEqual(bad.status_code, 400)
+        edited = self.post("/example_one/edit", {"options": cfg | {"row": ".new li"}, "interval": 20})
         self.assertEqual(edited.status_code, 200)
-        self.assertEqual(self.store.source("example_one")["label"], "更新")
-        self.assertEqual(self.post("/jw/edit", self.source_payload()).status_code, 409)
+        saved = self.store.source("example_one")
+        self.assertEqual(saved["interval_minutes"], 20)
+        self.assertEqual(json.loads(saved["options"])["row"], ".new li")
+        self.assertEqual(self.post("/jw/edit", self.source_payload()).status_code, 400)
         public = self.client.get("/api/v1/sources")
         self.assertEqual(public.status_code, 200)
         self.assertNotIn(self.settings["source_urls"][1], public.get_data(as_text=True))

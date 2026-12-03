@@ -7,6 +7,7 @@ from threading import Event, Thread
 from waitress import serve
 
 from .engine import migrate, work
+from .source_plugins import Registry
 from .store import Store
 from .web import create_app, read_settings
 
@@ -27,6 +28,7 @@ def main():
     settings = read_settings()
     store = Store(settings["database"])
     store.initialize()
+    registry = Registry(settings)
     if args.command == "migrate":
         if not args.legacy_dir.is_dir():
             parser.error("旧 data 目录不存在")
@@ -35,12 +37,12 @@ def main():
         except ValueError as exc:
             parser.error(str(exc))
     elif args.command == "worker":
-        work(store, settings)
+        work(store, settings, registry=registry)
     else:
-        app = create_app(settings, store)
+        app = create_app(settings, store, registry=registry)
         stop = Event()
         if not args.no_worker:
-            Thread(target=work, args=(store, settings, stop), daemon=True).start()
+            Thread(target=work, args=(store, settings, stop, registry), daemon=True).start()
         try:
             serve(app, host=args.host, port=args.port)
         finally:
