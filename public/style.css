@@ -165,8 +165,12 @@ a { color: inherit; text-underline-offset: .17em; }
     gap: 0 4px; margin: 0; border-bottom: 1px solid var(--line); min-height: 46px;
 }
 .feed-link {
-    display: flex; min-height: 46px; align-items: center; padding: 4px 0;
+    display: flex; gap: 8px; min-height: 46px; align-items: center; padding: 4px 0;
     text-decoration: none; overflow-wrap: anywhere;
+}
+.feed-down {
+    flex: none; background: var(--subtle); color: var(--muted-text); font-size: 11px;
+    border: 0; box-shadow: none; white-space: nowrap;
 }
 .feed-link:hover { color: var(--link); text-decoration: underline; }
 .view-feed, .copy-feed { color: var(--link); min-height: 42px; font-size: 13px; --uk-btn-padding: .5rem; }

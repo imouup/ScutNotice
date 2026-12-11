@@ -2,7 +2,7 @@
     const byId = (id) => document.getElementById(id);
     const index = byId("feed-index"), search = byId("feed-search"), feedback = byId("search-count");
     const dynamic = byId("plugin-feeds-body");
-    const known = new Set([...index.querySelectorAll(".feed-link")].map((link) => link.getAttribute("href")));
+    const known = new Map([...index.querySelectorAll(".feed-link")].map((link) => [link.getAttribute("href"), link]));
     const labels = {jw: "教务通知", xy: "学院通知"};
     let currentManual = null;
 
@@ -61,6 +61,14 @@
             }
         });
         link.parentElement.append(button);
+    }
+
+    function markFetchState(link, enabled) {
+        if (enabled !== false) return;
+        const badge = el("span", "down", "feed-down uk-label uk-label-secondary");
+        badge.title = "抓取已关闭";
+        link.setAttribute("aria-label", `${link.textContent}（抓取已关闭）`);
+        link.append(badge);
     }
 
     function updateJump(id, visible) {
@@ -178,7 +186,11 @@
             const list = el("ul", "", "feed-list uk-list");
             for (const feed of source.feeds) {
                 if (typeof feed.url !== "string" || !/^\/rss\/[a-z0-9_-]+\/[a-z0-9_-]+\.rss$/i.test(feed.url) ||
-                    known.has(feed.url) || typeof feed.name !== "string") continue;
+                    typeof feed.name !== "string") continue;
+                if (known.has(feed.url)) {
+                    markFetchState(known.get(feed.url), source.refreshEnabled);
+                    continue;
+                }
                 const item = el("li");
                 const link = el("a", feed.name, "feed-link");
                 link.href = feed.url;
@@ -187,8 +199,9 @@
                 view.setAttribute("aria-label", `查看 ${source.name} · ${feed.name}`);
                 item.append(link, view);
                 addCopy(link);
+                markFetchState(link, source.refreshEnabled);
                 list.append(item);
-                known.add(feed.url);
+                known.set(feed.url, link);
             }
             if (list.childElementCount) { subset.append(list); dynamic.append(subset); }
         }
