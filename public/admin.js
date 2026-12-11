@@ -60,7 +60,7 @@
     }
 
     function makeButton(label, click, primary = false) {
-        const button = el("button", label, primary ? "primary-button" : "quiet-button");
+        const button = el("button", label, primary ? "uk-btn uk-btn-primary primary-button" : "uk-btn uk-btn-default quiet-button");
         button.type = "button";
         button.addEventListener("click", () => click(button));
         return button;
@@ -68,7 +68,7 @@
 
     function badge(row) {
         const [tone, label] = status(row);
-        return el("span", label, "work-status " + tone);
+        return el("span", label, "uk-label uk-label-secondary work-status " + tone);
     }
 
     function shownRows() {
@@ -163,7 +163,7 @@
         detail.append(headingBar);
 
         if (row.pluginError || row.last_error && row.enabled) {
-            const diagnosis = el("div", "", "diagnosis");
+            const diagnosis = el("div", "", "diagnosis uk-alert uk-alert-destructive");
             diagnosis.append(el("h3", "最近错误"), el("p", row.pluginError || row.last_error));
             detail.append(diagnosis);
         }
@@ -185,7 +185,7 @@
             if (configured && !row.builtin) toolbar.append(action("归档", "archive"));
         }
         if (configured) {
-            const rss = el("a", "RSS", "inline-link");
+            const rss = el("a", "RSS", "inline-link uk-btn uk-btn-ghost");
             const id = encodeURIComponent(row.id);
             rss.href = `/rss/${id}/${id}_0.rss`;
             toolbar.append(rss);
@@ -202,14 +202,31 @@
                 pair.append(el("dt", title), valueNode);
                 facts.append(pair);
             }
-            detail.append(facts);
+            const accordion = el("ul", "", "uk-accordion run-history");
+            const item = el("li", "", "uk-open");
+            const toggle = el("a", "抓取记录", "uk-accordion-title");
+            toggle.href = "#";
+            const icon = el("span", "⌄", "uk-accordion-icon");
+            icon.setAttribute("aria-hidden", "true");
+            toggle.append(icon);
+            const history = el("div", "", "uk-accordion-content");
+            history.append(facts);
+            item.append(toggle, history);
+            accordion.append(item);
+            if (window.UIkit?.accordion) {
+                const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+                accordion.setAttribute("data-uk-accordion", reduce ? "duration: 0; animation: false" : "duration: 200");
+                detail.append(accordion);
+            } else {
+                detail.append(facts);
+            }
             if (!row.archived) {
                 const schedule = el("form", "", "schedule-form");
                 const label = el("label", "间隔（分钟）");
-                const input = el("input");
+                const input = el("input", "", "uk-input");
                 Object.assign(input, {type: "number", min: "5", max: "10080", value: row.interval_minutes, required: true});
                 label.append(input);
-                const button = el("button", "保存间隔", "quiet-button");
+                const button = el("button", "保存间隔", "uk-btn uk-btn-default quiet-button");
                 button.type = "submit";
                 schedule.append(label, button);
                 schedule.addEventListener("submit", (event) => {
@@ -326,6 +343,7 @@
                 if (field.placeholder) control.placeholder = field.placeholder;
             }
         }
+        control.className = field.type === "select" ? "uk-select" : field.type === "checkbox" ? "uk-checkbox" : "uk-input";
         const current = value ?? field.default;
         if (field.type === "checkbox") control.checked = current === true;
         else if (current != null) control.value = current;

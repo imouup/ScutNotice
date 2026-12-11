@@ -51,6 +51,26 @@ class ServiceTests(unittest.TestCase):
         return {"id": ident, "title": title, "publishedAt": "2026-10-11T00:00:00+08:00",
                 "tag": "2", "url": f"https://example.test/view?id={ident}&panel=1"}
 
+    def test_franken_assets_are_local_and_legacy_rss_stays_in_html(self):
+        from re import findall
+        index = self.client.get("/")
+        self.addCleanup(index.close)
+        admin = self.client.get("/admin", headers=self.admin)
+        vendor = "/assets/vendor/franken-ui/"
+        for page in (index, admin):
+            self.assertIn((vendor + "core.min.css").encode(), page.data)
+            self.assertIn(b'class="uk-theme-zinc"', page.data)
+            self.assertNotIn(b"<header class=\"masthead", page.data)
+        self.assertEqual(len(set(findall(rb'href="(/rss/[^"]+)"', index.data))), 18)
+        self.assertIn(b'/rss/myscut_news/myscut_news_0.rss', index.data)
+        self.assertIn((vendor + "core.iife.js").encode(), admin.data)
+        self.assertNotIn((vendor + "core.iife.js").encode(), index.data)
+        self.assertIn("default-src 'self'", admin.headers["Content-Security-Policy"])
+        for name, marker in (("core.min.css", b".uk-btn"), ("core.iife.js", b"__FRANKEN_UI_CORE__")):
+            with self.client.get(vendor + name) as asset:
+                self.assertEqual(asset.status_code, 200)
+                self.assertIn(marker, asset.data)
+
     def test_admin_auth_and_bad_inputs(self):
         self.assertEqual(self.client.get("/admin").status_code, 401)
         admin = self.client.get("/admin", headers=self.admin)

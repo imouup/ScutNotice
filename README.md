@@ -24,6 +24,8 @@ python -m scutnotice serve
 
 详见 [部署、迁移、来源和 API 文档](doc.md)。
 
+两页共用本地 [Franken UI 2.1.2](public/assets/vendor/franken-ui/README.md) 主题；不需要前端构建步骤或在线 CDN，原有 RSS 地址在 JavaScript 关闭时仍可直接访问。
+
 ## 自检
 
 ```bash

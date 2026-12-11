@@ -22,7 +22,7 @@
     function manualCopy(button, link, value) {
         hideManual();
         const label = el("label", "手动复制地址", "manual-copy");
-        const field = el("input");
+        const field = el("input", "", "uk-input");
         field.type = "text";
         field.readOnly = true;
         field.value = value;
@@ -39,7 +39,7 @@
     function addCopy(link) {
         const id = link.pathname.split("/")[2];
         const detail = labels[id] ? `${labels[id]} · ${link.textContent}` : link.textContent;
-        const button = el("button", "复制地址", "copy-feed");
+        const button = el("button", "复制地址", "copy-feed uk-btn uk-btn-ghost");
         button.type = "button";
         button.setAttribute("aria-label", "复制 " + detail + " 的订阅地址");
         button.addEventListener("click", async () => {
@@ -122,7 +122,7 @@
             subset.dataset.subgroup = "";
             subset.dataset.terms = source.name + " " + source.id;
             subset.append(el("h3", source.name));
-            const list = el("ul", "", "feed-list");
+            const list = el("ul", "", "feed-list uk-list");
             for (const feed of source.feeds) {
                 if (typeof feed.url !== "string" || !/^\/rss\/[a-z0-9_-]+\/[a-z0-9_-]+\.rss$/i.test(feed.url) ||
                     known.has(feed.url) || typeof feed.name !== "string") continue;
