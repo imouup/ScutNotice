@@ -67,6 +67,11 @@
     --uk-form-checkbox-image: url("/assets/ui/check.svg");
     --uk-form-list-image: url("/assets/ui/select-dark.svg");
 }
+/* Reserve room for the page scrollbar before switching admin views. */
+html[data-page="admin"] { scrollbar-gutter: stable; }
+@supports not (scrollbar-gutter: stable) {
+    html[data-page="admin"] { overflow-y: scroll; }
+}
 body { margin: 0; font: 15px/1.6 var(--font); color: var(--ink); background: var(--surface); }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
@@ -111,7 +116,11 @@ a { color: inherit; text-underline-offset: .17em; }
     display: grid; grid-template-columns: minmax(160px, 22%) minmax(0, 1fr);
     gap: clamp(24px, 5vw, 58px); align-items: start;
 }
-.work-split { grid-template-columns: minmax(222px, 28%) minmax(0, 1fr); min-height: 420px; }
+.work-split {
+    grid-template-columns: 264px minmax(0, 1fr);
+    min-height: 420px;
+}
+.work-list, .work-detail { width: 100%; overflow-wrap: anywhere; }
 .notice-sidebar { min-width: 0; }
 .catalog-sidebar { position: sticky; top: 18px; }
 .notice-sidebar .uk-nav { margin: 0; }
@@ -172,7 +181,7 @@ a { color: inherit; text-underline-offset: .17em; }
 .list-tools h2 { margin: 0; font-size: 13px; color: var(--muted-text); font-weight: 650; }
 #reload { color: var(--link); min-height: 40px; }
 .work-search { padding: 8px 10px; display: grid; gap: 8px; }
-.work-search input[type="search"] { width: 100%; }
+.work-search input[type="search"] { width: 100%; min-width: 0; }
 .archived-toggle { display: flex; align-items: center; gap: 7px; color: var(--muted-text); font-size: 13px; }
 .workbench input[type="checkbox"] { flex: none; margin: 0; }
 .workbench .uk-checkbox:checked { background-color: #75594d; border-color: #75594d; }
@@ -236,7 +245,7 @@ a { color: inherit; text-underline-offset: .17em; }
 .editor-settings legend { padding: 0 8px 0 0; font-weight: 700; }
 .editor-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 15px; }
 .editor-fields label, .source-address { color: var(--muted-text); display: grid; gap: 4px; font-size: 13px; min-width: 0; }
-.editor-fields input, .editor-fields select { font-size: 15px; }
+.editor-fields input, .editor-fields select { font-size: 15px; min-width: 0; max-width: 100%; }
 .editor-fields label.editor-check { display: flex; align-items: center; gap: 8px; min-height: 42px; overflow-wrap: anywhere; }
 .source-address { overflow-wrap: anywhere; }
 .source-address > span:nth-child(2) { color: var(--ink); }
