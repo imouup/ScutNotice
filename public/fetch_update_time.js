@@ -63,6 +63,11 @@
         link.parentElement.append(button);
     }
 
+    function updateJump(id, visible) {
+        const anchor = document.querySelector(`.catalog-nav a[href="#${CSS.escape(id)}"]`);
+        if (anchor) anchor.closest("li").hidden = !visible;
+    }
+
     function filter() {
         hideManual();
         const query = search.value.trim().toLocaleLowerCase();
@@ -80,11 +85,11 @@
                     count += Number(match);
                 }
                 subset.hidden = count === 0;
+                if (subset.id) updateJump(subset.id, count > 0);
                 total += count;
             }
             group.hidden = total === 0;
-            const jump = document.querySelector(`.catalog-nav a[href="#${CSS.escape(group.id)}"]`);
-            if (jump) jump.hidden = total === 0;
+            updateJump(group.id, total > 0);
             found += total;
         }
         byId("catalog-empty").hidden = found > 0;
@@ -100,6 +105,45 @@
     index.querySelectorAll(".feed-link").forEach(addCopy);
     byId("catalog-tools").hidden = false;
     search.addEventListener("input", filter);
+    const nav = byId("catalog-navigation");
+    const toggle = document.querySelector(".directory-toggle");
+    const mobile = matchMedia("(max-width: 700px)");
+    function setDirectory(open, returnFocus = false) {
+        nav.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        if (returnFocus) toggle.focus();
+    }
+    function updateDirectory() {
+        toggle.hidden = !mobile.matches;
+        setDirectory(!mobile.matches);
+    }
+    function highlightDirectory() {
+        const hash = location.hash || "#academic";
+        for (const anchor of nav.querySelectorAll("a")) {
+            const active = anchor.hash === hash;
+            anchor.parentElement.classList.toggle("uk-active", active);
+            if (active) anchor.setAttribute("aria-current", "location");
+            else anchor.removeAttribute("aria-current");
+        }
+    }
+    toggle.addEventListener("click", () => setDirectory(nav.hidden));
+    nav.addEventListener("click", event => {
+        if (!mobile.matches) return;
+        const anchor = event.target.closest("a");
+        const section = anchor && byId(anchor.hash.slice(1));
+        if (!section) return;
+        section.setAttribute("tabindex", "-1");
+        section.focus({preventScroll: true});
+        setDirectory(false);
+    });
+    nav.addEventListener("keydown", event => {
+        if (mobile.matches && event.key === "Escape") setDirectory(false, true);
+    });
+    mobile.addEventListener("change", updateDirectory);
+    window.addEventListener("hashchange", highlightDirectory);
+    updateDirectory();
+    highlightDirectory();
+    filter();
 
     get("/lastUpdated").then(({lastUpdated}) => {
         const date = new Date(lastUpdated || NaN);

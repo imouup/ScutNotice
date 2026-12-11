@@ -4,30 +4,38 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#fff">
-    <title>来源工作台 · 审问Notice</title>
+    <title>管理后台 · 审问Notice</title>
     <link rel="icon" href="/assets/icon/favicon.png">
     <link rel="stylesheet" href="/assets/vendor/franken-ui/core.min.css">
     <link rel="stylesheet" href="/style.css">
+    <script src="/assets/appearance.js"></script>
     <script src="/assets/vendor/franken-ui/core.iife.js" defer></script>
     <script src="/admin.js" defer></script>
 </head>
 <body class="workbench">
-<a href="#main" class="skip-link">直接进入工作台</a>
+<a href="#main" class="skip-link">直接进入管理后台</a>
 <main id="main" class="work-shell">
     <header class="work-intro">
-        <h1 class="display-title">来源工作台</h1>
-        <a href="/" class="work-exit uk-btn uk-btn-default">订阅目录 <span aria-hidden="true">↗</span></a>
+        <h1 class="display-title">管理后台</h1>
+        <div class="page-actions">
+            <a href="/" class="work-exit uk-btn uk-btn-ghost">订阅目录</a>
+            <button type="button" class="uk-btn uk-btn-ghost theme-toggle" data-theme-toggle aria-pressed="false" hidden>深色模式</button>
+        </div>
     </header>
-    <div class="work-toolbar">
-        <nav class="work-tabs" aria-label="查看来源">
-            <button type="button" class="uk-btn uk-btn-ghost" data-view="queue" aria-pressed="true" aria-controls="source-list">待处理 <span id="queue-count" class="uk-badge uk-badge-secondary" hidden></span></button>
-            <button type="button" class="uk-btn uk-btn-ghost" data-view="all" aria-pressed="false" aria-controls="source-list">全部来源</button>
-        </nav>
-        <button type="button" id="reload" class="uk-btn uk-btn-default quiet-button">刷新状态</button>
-    </div>
     <p class="screen-reader" id="work-feedback" role="status" aria-atomic="true"></p>
     <div class="work-split" id="work-split">
-        <aside class="work-list uk-card" aria-label="来源列表">
+        <aside class="work-list notice-sidebar" aria-label="来源列表">
+            <nav class="work-navigation" aria-label="管理目录">
+                <ul class="uk-nav uk-nav-default">
+                    <li class="uk-nav-header">管理目录</li>
+                    <li class="uk-active"><button type="button" data-view="queue" aria-pressed="true" aria-controls="source-list">待处理 <span id="queue-count" class="uk-badge uk-badge-secondary" hidden></span></button></li>
+                    <li><button type="button" data-view="all" aria-pressed="false" aria-controls="source-list">全部来源</button></li>
+                </ul>
+            </nav>
+            <div class="list-tools">
+                <h2>来源</h2>
+                <button type="button" id="reload" class="uk-btn uk-btn-ghost">刷新状态</button>
+            </div>
             <div id="inventory-tools" class="work-search" hidden>
                 <label class="screen-reader" for="source-search">搜索来源</label>
                 <input id="source-search" class="uk-input" type="search" placeholder="按名称或 ID 搜索" autocomplete="off">
@@ -35,7 +43,7 @@
             </div>
             <div id="source-list" aria-busy="true"><p class="list-message">正在读取来源…</p></div>
         </aside>
-        <section class="work-detail uk-card" aria-label="所选来源">
+        <section class="work-detail" aria-label="所选来源">
             <button class="uk-btn uk-btn-ghost back-button" type="button" id="source-back">← 返回列表</button>
             <div id="source-detail"><p class="list-message">正在读取来源…</p></div>
             <div id="editor" hidden>
@@ -55,7 +63,7 @@
                         <legend>插件设置</legend>
                         <div class="editor-fields" id="plugin-options"></div>
                     </fieldset>
-                    <section class="trial-area uk-card" aria-labelledby="trial-title">
+                    <section class="trial-area" aria-labelledby="trial-title">
                         <div class="trial-heading">
                             <h3 id="trial-title">试抓预览</h3>
                             <button type="button" id="preview" class="uk-btn uk-btn-default quiet-button">试抓（不保存）</button>
@@ -73,6 +81,7 @@
         </section>
     </div>
     <footer class="work-footer">
+        <a href="https://nyaku.moe/">Powered by love of izNyaku</a>
         <a href="https://github.com/imouup/ScutNotice/blob/refactor/n8n-free-source-dashboard/doc.md">插件安装与开发</a>
         <span>北京时间</span>
     </footer>

@@ -9,6 +9,7 @@
     <link rel="icon" href="/assets/icon/favicon.png">
     <link rel="stylesheet" href="/assets/vendor/franken-ui/core.min.css">
     <link rel="stylesheet" href="/style.css">
+    <script src="/assets/appearance.js"></script>
     <script src="/fetch_update_time.js" defer></script>
 </head>
 <body class="directory">
@@ -16,81 +17,97 @@
 <main id="catalog" class="catalog-shell">
     <header class="catalog-intro">
         <h1 class="display-title">审问Notice</h1>
-        <p id="last_update_time" class="catalog-updated" hidden>最近收录 <time></time></p>
+        <div class="page-actions">
+            <p id="last_update_time" class="catalog-updated" hidden>最近收录 <time></time></p>
+            <button type="button" class="uk-btn uk-btn-ghost theme-toggle" data-theme-toggle aria-pressed="false" hidden>深色模式</button>
+        </div>
     </header>
-    <div class="catalog-tools" id="catalog-tools" hidden>
-        <label class="screen-reader" for="feed-search">搜索来源或栏目</label>
-        <input id="feed-search" class="uk-input" type="search" placeholder="搜索来源或栏目，例如「考试」" autocomplete="off">
-        <p id="search-count" role="status" aria-atomic="true"></p>
-    </div>
     <div class="catalog-grid">
-        <nav class="catalog-nav" aria-label="按来源浏览">
-            <a class="uk-btn uk-btn-default" href="#academic">教务处</a>
-            <a class="uk-btn uk-btn-default" href="#portal">统一门户</a>
-            <a class="uk-btn uk-btn-default" href="#youth">校团委</a>
-            <a class="uk-btn uk-btn-default" href="#plugin-feeds" id="more-nav" hidden>更多来源</a>
-        </nav>
-        <div class="catalog-content" id="feed-index">
-            <section id="academic" data-group data-terms="教务 教务处 教务通知" class="catalog-section uk-card">
-                <h2><span class="group-index uk-label uk-label-secondary" aria-hidden="true">01</span>教务处</h2>
-                <div data-subgroup data-terms="教务通知">
-                    <h3>教务通知</h3>
-                    <ul class="feed-list uk-list">
-                        <li><a class="feed-link" href="/rss/jw/jw_0.rss">全部教务通知</a></li>
-                        <li><a class="feed-link" href="/rss/jw/jw_1.rss">选课</a></li>
-                        <li><a class="feed-link" href="/rss/jw/jw_2.rss">考试</a></li>
-                        <li><a class="feed-link" href="/rss/jw/jw_3.rss">实践</a></li>
-                        <li><a class="feed-link" href="/rss/jw/jw_4.rss">交流</a></li>
-                        <li><a class="feed-link" href="/rss/jw/jw_5.rss">教师</a></li>
-                        <li><a class="feed-link" href="/rss/jw/jw_6.rss">信息</a></li>
-                    </ul>
-                </div>
-                <div data-subgroup data-terms="学院通知">
-                    <h3>学院通知</h3>
-                    <ul class="feed-list uk-list">
-                        <li><a class="feed-link" href="/rss/xy/xy_0.rss">全部学院通知</a></li>
-                        <li><a class="feed-link" href="/rss/xy/xy_1.rss">选课</a></li>
-                        <li><a class="feed-link" href="/rss/xy/xy_2.rss">考试</a></li>
-                        <li><a class="feed-link" href="/rss/xy/xy_6.rss">信息</a></li>
-                    </ul>
-                </div>
-            </section>
-            <section id="portal" data-group data-terms="统一门户 MySCUT" class="catalog-section uk-card">
-                <h2><span class="group-index uk-label uk-label-secondary" aria-hidden="true">02</span>统一门户</h2>
-                <div data-subgroup data-terms="">
-                    <ul class="feed-list uk-list">
-                        <li><a class="feed-link" href="/rss/myscut_gw/myscut_gw_0.rss">公务通知</a></li>
-                        <li><a class="feed-link" href="/rss/myscut_sw/myscut_sw_0.rss">事务通知</a></li>
-                        <li><a class="feed-link" href="/rss/myscut_xs/myscut_xs_0.rss">学术通知</a></li>
-                        <li><a class="feed-link" href="/rss/myscut_xz/myscut_xz_0.rss">行政公文</a></li>
-                        <li><a class="feed-link" href="/rss/myscut_dw/myscut_dw_0.rss">党务公文</a></li>
-                        <li><a class="feed-link" href="/rss/myscut_news/myscut_news_0.rss">校园新闻</a></li>
-                    </ul>
-                </div>
-            </section>
-            <section id="youth" data-group data-terms="校团委 团委" class="catalog-section uk-card">
-                <h2><span class="group-index uk-label uk-label-secondary" aria-hidden="true">03</span>校团委</h2>
-                <div data-subgroup data-terms="">
-                    <ul class="feed-list uk-list">
-                        <li><a class="feed-link" href="/rss/youth/youth_0.rss">通知公告</a></li>
-                    </ul>
-                </div>
-            </section>
-            <section id="plugin-feeds" data-group data-terms="更多来源" class="catalog-section uk-card" hidden>
-                <h2><span class="group-index uk-label uk-label-secondary" aria-hidden="true">04</span>更多来源</h2>
-                <div id="plugin-feeds-body"></div>
-            </section>
-            <p id="catalog-empty" class="catalog-empty" hidden>没有匹配的订阅。</p>
+        <aside class="catalog-sidebar notice-sidebar">
+            <button type="button" class="uk-btn uk-btn-ghost directory-toggle" aria-controls="catalog-navigation" aria-expanded="true" hidden>订阅目录 <span aria-hidden="true">⌄</span></button>
+            <nav id="catalog-navigation" class="catalog-nav" aria-label="按来源浏览">
+                <ul class="uk-nav uk-nav-default">
+                    <li class="uk-nav-header">订阅目录</li>
+                    <li class="uk-parent"><a href="#academic">教务处</a>
+                        <ul class="uk-nav-sub">
+                            <li><a href="#academic-office">教务通知</a></li>
+                            <li><a href="#academic-schools">学院通知</a></li>
+                        </ul>
+                    </li>
+                    <li><a href="#portal">统一门户</a></li>
+                    <li><a href="#youth">校团委</a></li>
+                    <li id="more-nav" hidden><a href="#plugin-feeds">更多来源</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <div class="catalog-content">
+            <div class="catalog-tools" id="catalog-tools" hidden>
+                <label class="screen-reader" for="feed-search">搜索来源或栏目</label>
+                <input id="feed-search" class="uk-input" type="search" placeholder="搜索来源或栏目，例如「考试」" autocomplete="off">
+                <p id="search-count" role="status" aria-atomic="true"></p>
+            </div>
+            <div id="feed-index">
+                <section id="academic" data-group data-terms="教务 教务处 教务通知" class="catalog-section">
+                    <h2>教务处</h2>
+                    <div id="academic-office" data-subgroup data-terms="教务通知">
+                        <h3>教务通知</h3>
+                        <ul class="feed-list uk-list">
+                            <li><a class="feed-link" href="/rss/jw/jw_0.rss">全部教务通知</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_1.rss">选课</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_2.rss">考试</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_3.rss">实践</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_4.rss">交流</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_5.rss">教师</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_6.rss">信息</a></li>
+                        </ul>
+                    </div>
+                    <div id="academic-schools" data-subgroup data-terms="学院通知">
+                        <h3>学院通知</h3>
+                        <ul class="feed-list uk-list">
+                            <li><a class="feed-link" href="/rss/xy/xy_0.rss">全部学院通知</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_1.rss">选课</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_2.rss">考试</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_6.rss">信息</a></li>
+                        </ul>
+                    </div>
+                </section>
+                <section id="portal" data-group data-terms="统一门户 MySCUT" class="catalog-section">
+                    <h2>统一门户</h2>
+                    <div data-subgroup data-terms="">
+                        <ul class="feed-list uk-list">
+                            <li><a class="feed-link" href="/rss/myscut_gw/myscut_gw_0.rss">公务通知</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_sw/myscut_sw_0.rss">事务通知</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_xs/myscut_xs_0.rss">学术通知</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_xz/myscut_xz_0.rss">行政公文</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_dw/myscut_dw_0.rss">党务公文</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_news/myscut_news_0.rss">校园新闻</a></li>
+                        </ul>
+                    </div>
+                </section>
+                <section id="youth" data-group data-terms="校团委 团委" class="catalog-section">
+                    <h2>校团委</h2>
+                    <div data-subgroup data-terms="">
+                        <ul class="feed-list uk-list">
+                            <li><a class="feed-link" href="/rss/youth/youth_0.rss">通知公告</a></li>
+                        </ul>
+                    </div>
+                </section>
+                <section id="plugin-feeds" data-group data-terms="更多来源" class="catalog-section" hidden>
+                    <h2>更多来源</h2>
+                    <div id="plugin-feeds-body"></div>
+                </section>
+                <p id="catalog-empty" class="catalog-empty" hidden>没有匹配的订阅。</p>
+            </div>
         </div>
     </div>
 </main>
 <footer class="catalog-shell catalog-footer">
-    <div><a href="https://nyaku.moe">izNyaku</a><span>维护</span></div>
+    <a href="https://nyaku.moe/">Powered by love of izNyaku</a>
     <nav aria-label="项目、开发与管理">
         <a href="https://github.com/imouup/ScutNotice">GitHub</a>
         <a href="/api/v1/sources">来源 API</a>
         <a href="/api/v1/notices">通知 API</a>
-        <a href="/admin">管理</a>
+        <a href="/admin">管理后台</a>
     </nav>
 </footer>
 </body>

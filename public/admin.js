@@ -109,6 +109,11 @@
     function focusHeading() { (detail.querySelector("h2") || select("source-back")).focus(); }
 
     function renderList() {
+        for (const button of views) {
+            const active = button.dataset.view === view;
+            button.setAttribute("aria-pressed", String(active));
+            button.parentElement.classList.toggle("uk-active", active);
+        }
         const visible = shownRows();
         select("inventory-tools").hidden = view !== "all";
         const total = rows.filter(queued).length;
@@ -125,12 +130,12 @@
                 const group = visible.filter((row) => status(row)[0] === tone);
                 if (!group.length) continue;
                 list.append(el("h2", title, "queue-group"));
-                const ul = el("ul", "", "source-choices");
+                const ul = el("ul", "", "uk-nav uk-nav-default source-choices");
                 group.forEach((row) => rowButton(row, ul));
                 list.append(ul);
             }
         } else if (visible.length) {
-            const ul = el("ul", "", "source-choices");
+            const ul = el("ul", "", "uk-nav uk-nav-default source-choices");
             visible.forEach((row) => rowButton(row, ul));
             list.append(ul);
         }
@@ -317,7 +322,6 @@
         view = next;
         activeId = null;
         drilled = false;
-        for (const button of views) button.setAttribute("aria-pressed", String(button.dataset.view === view));
         clearMismatch();
         render();
         if (focus) views.find((button) => button.dataset.view === view)?.focus();
@@ -445,7 +449,6 @@
             closeEdit();
             if (row.configured === false && view === "queue") {
                 view = "all";
-                for (const button of views) button.setAttribute("aria-pressed", String(button.dataset.view === view));
             }
             if (await load()) {
                 const message = row.configured === false ? "已保存为暂停。" : "已保存配置。";
