@@ -1,122 +1,117 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+<!doctype html>
+<html lang="zh-CN" class="uk-theme-zinc">
 <head>
-    <title>审问Notice</title>
-    <link rel="stylesheet" href="./style.css">
-    <link href="./assets/fontawesome/css/fontawesome.css" rel="stylesheet" />
-    <link href="./assets/fontawesome/css/solid.css" rel="stylesheet" />
-    <link href="./assets/fontawesome/css/brands.css" rel="stylesheet" />
-    <link rel="icon" href="assets/icon/favicon.png" />
-    <meta charset="UTF-8">
-    <script defer src="https://events.vercount.one/js"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#fff">
+    <meta name="description" content="华南理工大学校园通知 RSS 订阅目录">
+    <title>审问Notice · 校园订阅目录</title>
+    <link rel="icon" href="/assets/icon/favicon.png">
+    <link rel="stylesheet" href="/assets/vendor/franken-ui/core.min.css">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/assets/appearance.js"></script>
+    <script src="/fetch_update_time.js" defer></script>
 </head>
-<body>
-<header>
-    <nav class="navbar">
-        <h1 class = "navtitle">审问Notice</h1>
-        <div class="navbar-right">
-            <a class="navlink" href="https://nyaku.moe" target="_blank">
-                <span><i class="fa-solid fa-heart"></i>Blog</span></a>
-           <a class="navlink" href="https://github.com/imouup/ScutNotice" target="_blank">
-                <span><i class="fa-brands fa-github"></i>Github</span></a>
+<body class="directory">
+<a href="#catalog" class="skip-link">直接进入订阅目录</a>
+<main id="catalog" class="catalog-shell">
+    <header class="catalog-intro">
+        <h1 class="display-title">审问Notice</h1>
+        <div class="page-actions">
+            <p id="last_update_time" class="catalog-updated" hidden>最近收录 <time></time></p>
+            <button type="button" class="uk-btn uk-btn-ghost theme-toggle" data-theme-toggle aria-label="深色模式" aria-pressed="false" title="切换到深色模式" hidden>
+                <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/vendor/lucide/theme-icons.svg#moon"></use></svg>
+                <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/vendor/lucide/theme-icons.svg#sun"></use></svg>
+            </button>
         </div>
+    </header>
+    <div class="catalog-grid">
+        <aside class="catalog-sidebar notice-sidebar">
+            <button type="button" class="uk-btn uk-btn-ghost directory-toggle" aria-controls="catalog-navigation" aria-expanded="true" hidden>订阅目录 <span aria-hidden="true">⌄</span></button>
+            <nav id="catalog-navigation" class="catalog-nav" aria-label="按来源浏览">
+                <ul class="uk-nav uk-nav-default">
+                    <li class="uk-nav-header">订阅目录</li>
+                    <li class="uk-parent"><a href="#academic">教务处</a>
+                        <ul class="uk-nav-sub">
+                            <li><a href="#academic-office">教务通知</a></li>
+                            <li><a href="#academic-schools">学院通知</a></li>
+                        </ul>
+                    </li>
+                    <li><a href="#portal">统一门户</a></li>
+                    <li><a href="#youth">校团委</a></li>
+                    <li id="more-nav" hidden><a href="#plugin-feeds">更多来源</a></li>
+                </ul>
+            </nav>
+        </aside>
+        <div class="catalog-content">
+            <div class="catalog-tools" id="catalog-tools" hidden>
+                <label class="screen-reader" for="feed-search">搜索来源或栏目</label>
+                <input id="feed-search" class="uk-input" type="search" placeholder="搜索来源或栏目，例如「考试」" autocomplete="off">
+                <p id="search-count" role="status" aria-atomic="true"></p>
+            </div>
+            <div id="feed-index">
+                <section id="academic" data-group data-terms="教务 教务处 教务通知" class="catalog-section">
+                    <h2>教务处</h2>
+                    <div id="academic-office" data-subgroup data-terms="教务通知">
+                        <h3>教务通知</h3>
+                        <ul class="feed-list uk-list">
+                            <li><a class="feed-link" href="/rss/jw/jw_0.rss">全部教务通知</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_1.rss">选课</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_2.rss">考试</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_3.rss">实践</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_4.rss">交流</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_5.rss">教师</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_6.rss">信息</a></li>
+                        </ul>
+                    </div>
+                    <div id="academic-schools" data-subgroup data-terms="学院通知">
+                        <h3>学院通知</h3>
+                        <ul class="feed-list uk-list">
+                            <li><a class="feed-link" href="/rss/xy/xy_0.rss">全部学院通知</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_1.rss">选课</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_2.rss">考试</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_6.rss">信息</a></li>
+                        </ul>
+                    </div>
+                </section>
+                <section id="portal" data-group data-terms="统一门户 MySCUT" class="catalog-section">
+                    <h2>统一门户</h2>
+                    <div data-subgroup data-terms="">
+                        <ul class="feed-list uk-list">
+                            <li><a class="feed-link" href="/rss/myscut_gw/myscut_gw_0.rss">公务通知</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_sw/myscut_sw_0.rss">事务通知</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_xs/myscut_xs_0.rss">学术通知</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_xz/myscut_xz_0.rss">行政公文</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_dw/myscut_dw_0.rss">党务公文</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_news/myscut_news_0.rss">校园新闻</a></li>
+                        </ul>
+                    </div>
+                </section>
+                <section id="youth" data-group data-terms="校团委 团委" class="catalog-section">
+                    <h2>校团委</h2>
+                    <div data-subgroup data-terms="">
+                        <ul class="feed-list uk-list">
+                            <li><a class="feed-link" href="/rss/youth/youth_0.rss">通知公告</a></li>
+                        </ul>
+                    </div>
+                </section>
+                <section id="plugin-feeds" data-group data-terms="更多来源" class="catalog-section" hidden>
+                    <h2>更多来源</h2>
+                    <div id="plugin-feeds-body"></div>
+                </section>
+                <p id="catalog-empty" class="catalog-empty" hidden>没有匹配的订阅。</p>
+            </div>
+        </div>
+    </div>
+</main>
+<footer class="catalog-shell catalog-footer">
+    <a href="https://nyaku.moe/">Powered by love of izNyaku</a>
+    <nav aria-label="项目、开发与管理">
+        <a href="https://github.com/imouup/ScutNotice">GitHub</a>
+        <a href="/api/v1/sources">来源 API</a>
+        <a href="/api/v1/notices">通知 API</a>
+        <a href="/admin">管理后台</a>
     </nav>
-</header>
-    <section class = "notice">
-        <h2>欢迎来到审问Notice</h2>
-        <p class="notice_description">这里提供了许多有用的 ❀ SCUT 的RSS订阅地址</p>
-        <span>
-            <p>RSS feed 最后一次更新时间为: </p>
-            <p id = "last_update_time" >....</p></span>
-        <p class="notice_description">通知每小时抓取一次，RSS feed仅在有新通知时更新。若未能更新说明 ❀ 又把服务器ip拉进黑名单了(≧﹏ ≦)</p>
-        <p class="notice_description">项目需要维护，欢迎加入<a href="mailto:nanakoi@foxmail.com" style="color: var(--hl_blue);text-decoration: dashed">（Contact me）</a>或
-            <a href="https://qm.qq.com/q/kmL9Qvp5DO" style="color: var(--hl_blue);text-decoration: dashed"> 加入交流群1056513274</a></p>
-    </section>
-    <br>
-    <br>
-    <br>
-    <!-- 教务处通知部分 -->
-    <div class="hr_line">
-    <span>
-        <img src="assets/icon/star.svg" width="20px" alt="star" class="hr_star">
-        <h3>教务处通知</h3>
-    </span>
-        <hr>
-<!--        <p class="hr_description">各种常用镜像</p>-->
-    </div>
-    <section class="body_content">
-        <h4>教务通知</h4>
-        <ul>
-            <li>全部通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_0.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_0.rss</a></li>
-            <li>选课 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_1.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_1.rss</a></li>
-            <li>考试 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_2.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_2.rss</a></li>
-            <li>实践 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_3.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_3.rss</a></li>
-            <li>交流 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_4.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_4.rss</a></li>
-            <li>教师 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_5.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_5.rss</a></li>
-            <li>信息 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/jw/jw_6.rss" target="_blank">scutnotice.nyaku.moe/rss/jw/jw_6.rss</a></li>
-
-
-        </ul>
-        <h4>学院通知</h4>
-        <ul>
-            <li>全部通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/xy/xy_0.rss" target="_blank">scutnotice.nyaku.moe/rss/xy/xy_0.rss</a></li>
-            <li>选课 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/xy/xy_1.rss" target="_blank">scutnotice.nyaku.moe/rss/xy/xy_1.rss</a></li>
-            <li>考试 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/xy/xy_2.rss" target="_blank">scutnotice.nyaku.moe/rss/xy/xy_2.rss</a></li>
-            <li>信息 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/xy/xy_6.rss" target="_blank">scutnotice.nyaku.moe/rss/xy/xy_6.rss</a></li>
-        </ul>
-    </section>
-    <br>
-    <!-- 校团委通知 -->
-     <div class="hr_line">
-    <span>
-        <img src="assets/icon/star.svg" width="20px" alt="star" class="hr_star">
-        <h3>校团委通知</h3>
-    </span>
-        <hr>
-<!--        <p class="hr_description">各种常用镜像</p>-->
-    </div>
-    <section class="body_content">
-        <h4>校团委通知</h4>
-        <ul>
-            <li>通知公告 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/youth/youth_0.rss" target="_blank">scutnotice.nyaku.moe/rss/youth/youth_0.rss</a></li>
-        </ul>
-    </section>
-    <br>
-    <!-- 统一门户通知部分 -->
-    <div class="hr_line">
-    <span>
-        <img src="assets/icon/star.svg" width="20px" alt="star" class="hr_star">
-        <h3>Myscut 统一门户通知 (❌ Down)</h3>
-    </span>
-        <hr>
-    <!--        <p class="hr_description">各种常用镜像</p>-->
-    </div>
-    <section class="body_content">
-        <h4>统一门户通知</h4>
-        <ul>
-
-            <li>公务通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_gw/myscut_gw_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_gw/myscut_gw_0.rss</a></li>
-            <li>事务通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_sw/myscut_sw_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_sw/myscut_sw_0.rss</a></li>
-            <li>学术通知 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_xs/myscut_xs_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_xs/myscut_xs_0.rss</a></li>
-            <li>行政公文 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_xz/myscut_xz_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_xz/myscut_xz_0.rss</a></li>
-            <li>党务公文 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_dw/myscut_dw_0.rss" target="_blank">scutnotice.nyaku.moe/rss/myscut_dw/myscut_dw_0.rss</a></li>
-            <li>校园新闻 &nbsp;&nbsp;&nbsp;<a href="https://scutnotice.nyaku.moe/rss/myscut_news/myscut_news_0.rss" target="_blank">scutnotice.nyaku.moe/myscut_news/myscut_news_0.rss</a></li>
-
-
-        </ul>
-
-    </section>
-    <br>
-
-
-<footer>
-    <img src="assets/icon/sign.png" alt="sign" width="150px">
-    <p>Powered by &#x2665; from <a href="https://nyaku.moe" style="color: var(--text_color);text-decoration: dashed">izNyaku</a></p>
-    <p>共有 <span id="vercount_value_site_pv">Loading</span> 人用过 o(*￣︶￣*)o</p>
-    <p><a href="mailto:nanakoi@foxmail.com" style="color: var(--primary);"> Contact me</a></p>
-
 </footer>
-
-    <script src="fetch_update_time.js"></script>
 </body>
 </html>

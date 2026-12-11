@@ -1,0 +1,2 @@
+# Keep shipped third-party assets byte-identical to the upstream release.
+core.iife.js -whitespace
