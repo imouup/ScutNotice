@@ -90,7 +90,13 @@ a { color: inherit; text-underline-offset: .17em; }
 .page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
 .page-actions .uk-btn { text-decoration: none; color: var(--link); }
 .page-actions .uk-btn:hover { background: var(--subtle); color: var(--ink); }
-.theme-toggle[aria-pressed="true"], .theme-toggle[aria-pressed="true"]:hover { background: var(--selected); color: var(--link); }
+.page-actions .theme-toggle { width: 44px; height: 44px; padding: 0; color: var(--link); }
+.theme-toggle svg {
+    width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.theme-toggle .theme-sun, .dark .theme-toggle .theme-moon { display: none; }
+.dark .theme-toggle .theme-sun { display: block; }
 .catalog-shell { width: min(calc(100% - 64px), 1040px); margin-inline: auto; }
 .work-shell { width: min(calc(100% - 64px), 1140px); margin-inline: auto; }
 .catalog-intro, .work-intro {

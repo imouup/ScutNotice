@@ -14,6 +14,7 @@
         if (meta) meta.content = dark ? "#181717" : "#ffffff";
         for (const control of document.querySelectorAll("[data-theme-toggle]")) {
             control.setAttribute("aria-pressed", String(dark));
+            control.title = dark ? "切换到浅色模式" : "切换到深色模式";
         }
     }
 

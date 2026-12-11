@@ -19,7 +19,10 @@
         <h1 class="display-title">管理后台</h1>
         <div class="page-actions">
             <a href="/" class="work-exit uk-btn uk-btn-ghost">订阅目录</a>
-            <button type="button" class="uk-btn uk-btn-ghost theme-toggle" data-theme-toggle aria-pressed="false" hidden>深色模式</button>
+            <button type="button" class="uk-btn uk-btn-ghost theme-toggle" data-theme-toggle aria-label="深色模式" aria-pressed="false" title="切换到深色模式" hidden>
+                <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/vendor/lucide/theme-icons.svg#moon"></use></svg>
+                <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/vendor/lucide/theme-icons.svg#sun"></use></svg>
+            </button>
         </div>
     </header>
     <p class="screen-reader" id="work-feedback" role="status" aria-atomic="true"></p>

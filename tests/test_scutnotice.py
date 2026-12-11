@@ -62,6 +62,9 @@ class ServiceTests(unittest.TestCase):
             self.assertIn(b'class="uk-theme-zinc"', page.data)
             self.assertNotIn(b"<header class=\"masthead", page.data)
             self.assertIn(b'/assets/appearance.js', page.data)
+            self.assertIn('/assets/vendor/lucide/theme-icons.svg#sun'.encode(), page.data)
+            self.assertIn('/assets/vendor/lucide/theme-icons.svg#moon'.encode(), page.data)
+            self.assertIn('aria-label="深色模式"'.encode(), page.data)
             self.assertIn(b'class="uk-nav uk-nav-default"', page.data)
             self.assertIn(b'<a href="https://nyaku.moe/">Powered by love of izNyaku</a>', page.data)
         self.assertIn("<h1 class=\"display-title\">管理后台</h1>".encode(), admin.data)
@@ -74,6 +77,13 @@ class ServiceTests(unittest.TestCase):
             with self.client.get(vendor + name) as asset:
                 self.assertEqual(asset.status_code, 200)
                 self.assertIn(marker, asset.data)
+
+    def test_theme_icon_sprite_is_same_origin(self):
+        with self.client.get("/assets/vendor/lucide/theme-icons.svg") as sprite:
+            self.assertEqual(sprite.status_code, 200)
+            self.assertEqual(sprite.mimetype, "image/svg+xml")
+            xml = ElementTree.fromstring(sprite.data)
+            self.assertEqual({symbol.attrib["id"] for symbol in xml}, {"sun", "moon"})
 
     def test_admin_auth_and_bad_inputs(self):
         self.assertEqual(self.client.get("/admin").status_code, 401)
