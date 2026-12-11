@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 from datetime import datetime
 from email.utils import format_datetime
 from hmac import compare_digest
@@ -191,10 +192,12 @@ def create_app(settings=None, store=None, preview_fetch=None, registry=None):
     def admin_sources():
         if (denied := authorize()) is not None:
             return denied
-        stored = store.sources(include_archived=True)
+        stored = store.admin_overview()
         snapshot = registry.snapshot(stored)
         configured = {row["id"] for row in stored}
-        rows = [row | {"configured": True} for row in stored]
+        for row in stored:
+            row["configured"] = True
+        rows = list(stored)
         for plugin in snapshot.values():
             if plugin.id in configured:
                 continue
@@ -202,11 +205,25 @@ def create_app(settings=None, store=None, preview_fetch=None, registry=None):
                          "options": "{}", "enabled": False, "builtin": False, "archived": False,
                          "configured": False, "interval_minutes": plugin.interval,
                          "claimed_until": None, "last_attempt": None, "last_success": None, "last_new": None,
-                         "last_count": None, "last_error": None})
+                         "last_count": None, "last_error": None, "lastFetch": None})
         for row in rows:
             row["pluginStatus"], row["pluginError"] = source_state(row, snapshot, settings)
             row["pluginId"] = row["id"]
-        return jsonify(items=rows, plugins=[plugin.metadata() for plugin in snapshot.values()],
+        now = time.time()
+        queue = {"running": [], "waiting": [], "scheduled": []}
+        # Stable sort keeps SQLite rowid order for ties, just like Store.claim().
+        for row in sorted(stored, key=lambda r: r["next_run"]):
+            if not row["enabled"] or row["archived"]:
+                continue
+            if (row["claimed_until"] or 0) > now:
+                queue["running"].append({"id": row["id"], "label": row["label"],
+                                         "startedAt": row["last_attempt"]})
+            elif row["pluginStatus"] == "ready":
+                group = "waiting" if row["next_run"] <= now else "scheduled"
+                queue[group].append({"id": row["id"], "label": row["label"],
+                                     "dueAt": row["next_run"] or None})
+        rows.sort(key=lambda row: (not bool(row["builtin"]), not row["configured"]))
+        return jsonify(items=rows, fetchQueue=queue, plugins=[plugin.metadata() for plugin in snapshot.values()],
                        pluginIssues=[{"id": ident, "error": message} for ident, message in registry.issues],
                        allowedUrls=settings["source_urls"])
 

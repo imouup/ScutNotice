@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from .sources import BUILTINS
 
+FETCH_SAMPLE_LIMIT = 10
 COLUMNS = "id,title,published_at AS publishedAt,tag,url"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sources (
@@ -17,6 +18,11 @@ CREATE TABLE IF NOT EXISTS sources (
  archived INTEGER NOT NULL DEFAULT 0, next_run REAL NOT NULL DEFAULT 0,
  claimed_until REAL, run_token TEXT, last_attempt TEXT, last_success TEXT,
  last_new TEXT, last_count INTEGER, last_error TEXT
+);
+CREATE TABLE IF NOT EXISTS last_fetch_results (
+ source_id TEXT PRIMARY KEY REFERENCES sources(id),
+ completed_at TEXT NOT NULL, fetched_count INTEGER, new_count INTEGER,
+ sample TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS notices (
  source_id TEXT NOT NULL REFERENCES sources(id), id TEXT NOT NULL,
@@ -65,6 +71,30 @@ class Store:
         with self.db() as db:
             cond = "" if include_archived else "WHERE archived=0"
             return [dict(row) for row in db.execute(f"SELECT * FROM sources {cond} ORDER BY builtin DESC, rowid")]
+
+    def admin_overview(self):
+        """Read scheduler state and the previous completed fetch in one snapshot."""
+        with self.db() as db:
+            rows = [dict(row) for row in db.execute("""
+                SELECT s.*, r.completed_at, r.fetched_count, r.new_count, r.sample
+                FROM sources s LEFT JOIN last_fetch_results r ON r.source_id=s.id
+                ORDER BY s.rowid
+            """)]
+        for row in rows:
+            completed = row.pop("completed_at")
+            fetched = row.pop("fetched_count")
+            new = row.pop("new_count")
+            sample = row.pop("sample")
+            error = row["last_error"]
+            # Old databases know the last success/error, but not its sample or new count.
+            row["lastFetch"] = None if not (completed or error or row["last_success"]) else {
+                "completedAt": completed or (row["last_success"] if not error else None),
+                "count": (fetched if completed else row["last_count"]) if not error else None,
+                "newCount": new,
+                "error": error,
+                "sample": json.loads(sample) if sample is not None else [],
+            }
+        return rows
 
     def source(self, source_id):
         with self.db() as db:
@@ -171,6 +201,16 @@ class Store:
             if changes is not None and feeds:
                 db.execute("UPDATE sources SET feed_tags=? WHERE id=?",
                            (json.dumps(json.loads(row["feed_tags"]) | dict(feeds)), ident))
+            sample = [] if changes is None else [
+                {key: item[key] for key in ("title", "url", "publishedAt")}
+                for item in items[:FETCH_SAMPLE_LIMIT]
+            ]
+            db.execute("""INSERT INTO last_fetch_results
+                       (source_id,completed_at,fetched_count,new_count,sample) VALUES(?,?,?,?,?)
+                       ON CONFLICT(source_id) DO UPDATE SET completed_at=excluded.completed_at,
+                       fetched_count=excluded.fetched_count,new_count=excluded.new_count,sample=excluded.sample""",
+                       (ident, now, len(items) if changes is not None else None, changes,
+                        json.dumps(sample, ensure_ascii=False)))
             # A failed grab never modifies the last good snapshot or timestamps.
             db.execute("""UPDATE sources SET next_run=?, claimed_until=NULL, run_token=NULL,
                        last_success=CASE WHEN ? IS NULL THEN ? ELSE last_success END,

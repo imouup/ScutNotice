@@ -121,6 +121,76 @@ class ServiceTests(unittest.TestCase):
                 with client.get("/") as home:
                     self.assertEqual(home.status_code, 200)
 
+    def test_fetch_queue_tracks_the_scheduler_and_excludes_disabled_sources(self):
+        path = "/api/admin/sources"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.get(path, headers=self.admin).get_json()["fetchQueue"],
+                         {"running": [], "waiting": [], "scheduled": []})
+        self.store.configure("jw", "enable")
+        self.store.configure("xy", "enable")
+        def queue():
+            return self.client.get(path, headers=self.admin).get_json()["fetchQueue"]
+        self.assertEqual([job["id"] for job in queue()["waiting"]], ["jw", "xy"])
+        self.assertEqual(self.store.claim("run")["id"], "jw")
+        current = queue()
+        self.assertEqual([job["id"] for job in current["running"]], ["jw"])
+        self.assertIsNotNone(current["running"][0]["startedAt"])
+        self.assertEqual([job["id"] for job in current["waiting"]], ["xy"])
+        self.assertEqual(self.post("/jw", {"action": "refresh"}).get_json()["status"], "in_progress")
+        self.store.finish("jw", "run", [])
+        current = queue()
+        self.assertEqual([job["id"] for job in current["scheduled"]], ["jw"])
+        self.assertGreater(current["scheduled"][0]["dueAt"], 0)
+        self.post("/jw", {"action": "refresh"})
+        self.assertEqual([job["id"] for job in queue()["waiting"]], ["jw", "xy"])
+        self.store.configure("jw", "pause")
+        self.assertEqual([job["id"] for job in queue()["waiting"]], ["xy"])
+
+    def test_last_fetch_result_records_only_completed_runs(self):
+        def result():
+            rows = self.client.get("/api/admin/sources", headers=self.admin).get_json()["items"]
+            return next(row["lastFetch"] for row in rows if row["id"] == "jw")
+        self.store.configure("jw", "enable")
+        self.assertIsNone(result())
+        fixture = [self.item(f"sample-{i}", f"通知 {i}") for i in range(12)]
+        tick(self.store, self.settings, lambda *_: fixture)
+        first = result()
+        self.assertEqual((first["count"], first["newCount"], len(first["sample"])), (12, 12, 10))
+        self.assertEqual(first["sample"][0]["title"], "通知 0")
+        self.assertIsNotNone(first["completedAt"])
+        self.store.configure("jw", "refresh")
+        self.store.claim("next-run")
+        self.assertEqual(result(), first)
+        self.store.finish("jw", "next-run", fixture)
+        self.assertEqual(result()["newCount"], 0)
+        self.assertEqual(result()["count"], 12)
+
+        self.store.configure("jw", "refresh")
+        self.store.claim("failing")
+        self.store.finish("jw", "failing", error="上游响应超时")
+        failed = result()
+        self.assertEqual(failed["error"], "上游响应超时")
+        self.assertIsNone(failed["count"])
+        self.assertEqual(failed["sample"], [])
+        self.assertEqual(len(self.store.notices("jw")), 12)
+        self.assertIn("通知 0".encode(), self.client.get("/rss/jw/jw_0.rss").data)
+        self.store.configure("jw", "refresh")
+        self.store.claim("empty-success")
+        self.store.finish("jw", "empty-success")
+        self.assertEqual((result()["count"], result()["newCount"]), (0, 0))
+        self.assertIsNone(result()["error"])
+
+    def test_last_fetch_falls_back_to_known_legacy_fields(self):
+        with self.store.db() as db:
+            db.execute("UPDATE sources SET last_success=?,last_count=3 WHERE id='jw'",
+                       ("2026-12-10T08:00:00+00:00",))
+            db.execute("UPDATE sources SET last_error='超时' WHERE id='xy'")
+        rows = {row["id"]: row["lastFetch"] for row in self.store.admin_overview()}
+        self.assertEqual(rows["jw"], {"completedAt": "2026-12-10T08:00:00+00:00",
+                                       "count": 3, "newCount": None, "error": None, "sample": []})
+        self.assertEqual(rows["xy"]["error"], "超时")
+        self.assertIsNone(rows["xy"]["completedAt"])
+
     def test_preview_is_authenticated_bounded_and_read_only(self):
         self.post("/jw", {"action": "enable"})
         tick(self.store, self.settings, lambda *_: [self.item()])

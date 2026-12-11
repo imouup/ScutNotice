@@ -268,6 +268,27 @@ a { color: inherit; text-underline-offset: .17em; }
 }
 .catalog-footer nav { display: flex; gap: 8px 13px; flex-wrap: wrap; }
 .catalog-footer a, .work-footer a { color: var(--link); min-height: 38px; display: inline-flex; align-items: center; }
+.showing-fetch #reload { margin-left: auto; }
+#source-detail > h2 { margin: 0 0 12px; font-size: clamp(20px, 3vw, 29px); }
+.fetch-group { margin-top: 18px; }
+.fetch-group h3, .last-fetch h3 { margin: 0; font-size: 14px; font-weight: 700; }
+.fetch-count { margin-inline-start: 10px; color: var(--muted-text); font-variant-numeric: tabular-nums; }
+.fetch-group > p, .last-fetch > p { margin: 6px 0 0; }
+.fetch-jobs { margin: 4px 0 0; }
+.fetch-jobs.uk-list > li { margin: 0; border-bottom: 1px solid var(--line); }
+.fetch-job {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap;
+    text-align: start; min-height: 44px; width: 100%; padding: 5px 8px;
+    color: var(--ink); background: transparent; border: 0;
+}
+.fetch-job:hover { background: var(--subtle); }
+.fetch-job:focus-visible { outline-offset: -2px; }
+.fetch-job time, .fetch-job > .muted, .fetch-outcome time {
+    color: var(--muted-text); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.last-fetch { border-top: 1px solid var(--line); padding-top: 12px; }
+.fetch-outcome { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; font-size: 13px; }
+
 @media (max-width: 700px) {
     .catalog-shell, .work-shell { width: calc(100% - 32px); }
     .catalog-intro, .work-intro { align-items: start; margin-block: 23px 14px; gap: 7px; }
@@ -284,7 +305,9 @@ a { color: inherit; text-underline-offset: .17em; }
     .catalog-section { margin-bottom: 24px; }
     .work-detail { display: none; padding: 0 0 24px; }
     .work-split.drilled .work-list { display: none; }
-    .work-split.drilled .work-detail { display: block; }
+    .work-split.drilled .work-detail, .work-split.showing-fetch .work-detail { display: block; }
+    .work-split.showing-fetch .work-detail { padding-top: 16px; }
+    .work-split.showing-fetch .back-button { display: none; }
     .back-button { display: inline-flex; min-height: 44px; margin: 0 0 9px; --uk-btn-padding: 0; }
     .work-footer { margin-top: 15px; }
     .editor-fields { grid-template-columns: minmax(0, 1fr); }

@@ -6,12 +6,15 @@
     const previewStatus = select("preview-status"), previewItems = select("preview-items");
     const editorError = select("editor-error"), search = select("source-search"), archived = select("show-archived");
     const views = [...document.querySelectorAll("[data-view]")];
+    const detailPanel = detail.closest("section");
+    const queueGroups = [["running", "抓取中"], ["waiting", "等待抓取"], ["scheduled", "计划抓取"]];
     const isNarrow = matchMedia("(max-width: 700px)");
     const dateFmt = new Intl.DateTimeFormat("zh-CN", {
         month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai", hourCycle: "h23",
     });
     let rows = [], plugins = new Map(), view = "queue", activeId = null, drilled = false, editing = null;
-    let previewVersion = 0, previewWorking = false, saving = false, loading = false;
+    let fetchQueue = null;
+    let previewVersion = 0, previewWorking = false, saving = false, loading = false, quietLoading = false;
 
     function el(tag, text, className) {
         const node = document.createElement(tag);
@@ -72,6 +75,7 @@
     }
 
     function shownRows() {
+        if (view === "fetch") return [];
         if (view === "queue") return rows.filter(queued);
         const query = search.value.trim().toLocaleLowerCase();
         return rows.filter((row) => (archived.checked || !row.archived) &&
@@ -115,12 +119,19 @@
             button.parentElement.classList.toggle("uk-active", active);
         }
         const visible = shownRows();
+        const showingFetch = view === "fetch";
+        split.classList.toggle("showing-fetch", showingFetch);
+        detailPanel.setAttribute("aria-label", showingFetch ? "抓取队列" : "所选来源");
+        select("source-list-heading").hidden = showingFetch;
+        list.hidden = showingFetch;
         select("inventory-tools").hidden = view !== "all";
         const total = rows.filter(queued).length;
         const count = select("queue-count");
         count.textContent = total;
         count.hidden = total === 0;
         list.replaceChildren();
+        split.classList.toggle("drilled", drilled && Boolean(activeId));
+        if (showingFetch) return;
         if (!visible.length) {
             const text = view === "queue" ? "没有待处理来源" : "没有匹配的来源";
             list.append(el("p", text, "list-message"));
@@ -139,17 +150,94 @@
             visible.forEach((row) => rowButton(row, ul));
             list.append(ul);
         }
-        split.classList.toggle("drilled", drilled && Boolean(activeId));
     }
 
     function safeLink(url) {
         return typeof url === "string" && /^https?:\/\//i.test(url) ? url : "";
     }
 
+    function renderFetchQueue() {
+        const heading = el("h2", "抓取队列");
+        heading.tabIndex = -1;
+        detail.append(heading);
+        if (!fetchQueue) {
+            detail.append(el("p", "尚未读取队列。", "muted"));
+            return;
+        }
+        for (const [key, title] of queueGroups) {
+            const section = el("section", "", "fetch-group");
+            const jobs = fetchQueue[key] ?? [];
+            const titleRow = el("h3", title);
+            titleRow.append(el("span", String(jobs.length), "fetch-count"));
+            section.append(titleRow);
+            if (!jobs.length) {
+                section.append(el("p", "暂无", "muted"));
+            } else {
+                const entries = el("ul", "", "fetch-jobs uk-list");
+                for (const {id, label, startedAt, dueAt} of jobs) {
+                    const item = el("li");
+                    const button = el("button", "", "fetch-job");
+                    button.type = "button";
+                    const timestamp = startedAt || (dueAt ? new Date(dueAt * 1000).toISOString() : null);
+                    button.append(el("span", label), timestamp ? time(timestamp) :
+                        el("span", key === "waiting" ? "等待调度" : "—", "muted"));
+                    button.addEventListener("click", () => {
+                        search.value = "";
+                        view = "all";
+                        activeId = id;
+                        drilled = true;
+                        render();
+                        focusHeading();
+                    });
+                    item.append(button);
+                    entries.append(item);
+                }
+                section.append(entries);
+            }
+            detail.append(section);
+        }
+    }
+
+    function renderLastFetch(row) {
+        const section = el("section", "", "last-fetch");
+        section.append(el("h3", "上一次抓取结果"));
+        const result = row.lastFetch;
+        if (!result) {
+            section.append(el("p", "尚无已完成的抓取。", "muted"));
+            return section;
+        }
+        const failed = result.error !== null;
+        const outcome = el("p", "", "fetch-outcome");
+        outcome.append(el("span", failed ? "失败" : "成功",
+            "uk-label work-status " + (failed ? "error" : "good")));
+        if (result.completedAt) outcome.append(time(result.completedAt));
+        if (!failed && result.count !== null) outcome.append(el("span", `抓到 ${result.count} 条`));
+        if (!failed && result.newCount !== null) outcome.append(el("span", `新增 ${result.newCount} 条`));
+        section.append(outcome);
+        if (failed) section.append(el("p", result.error, "error-text"));
+        if (result.sample.length) {
+            const sample = el("ul", "", "preview-items uk-list");
+            for (const notice of result.sample) {
+                const line = el("li");
+                const href = safeLink(notice.url);
+                const title = el(href ? "a" : "span", notice.title);
+                if (href) title.href = href;
+                line.append(title, time(notice.publishedAt));
+                sample.append(line);
+            }
+            section.append(sample);
+            if (result.count > result.sample.length) {
+                section.append(el("p", `仅显示前 ${result.sample.length} 条`, "muted"));
+            }
+        }
+        return section;
+    }
+
     function renderDetail() {
         if (editing) return;
         const row = rows.find((r) => r.id === activeId);
         detail.replaceChildren();
+        if (view === "fetch") { renderFetchQueue(); return; }
         if (!row) {
             const empty = el("div", "", "detail-empty");
             empty.append(el("h2", view === "queue" ? "没有待处理来源" : "请选择来源"));
@@ -167,9 +255,9 @@
         headingBar.append(identity, badge(row));
         detail.append(headingBar);
 
-        if (row.pluginError || row.last_error && row.enabled) {
+        if (row.pluginError) {
             const diagnosis = el("div", "", "diagnosis uk-alert uk-alert-destructive");
-            diagnosis.append(el("h3", "最近错误"), el("p", row.pluginError || row.last_error));
+            diagnosis.append(el("h3", "来源状态"), el("p", row.pluginError));
             detail.append(diagnosis);
         }
 
@@ -198,6 +286,7 @@
         if (toolbar.childElementCount) detail.append(toolbar);
 
         if (!configured && plugin?.description) detail.append(el("p", plugin.description, "work-description"));
+        detail.append(renderLastFetch(row));
         if (configured) {
             const facts = el("dl", "", "source-facts");
             for (const [title, value] of [["最近尝试", row.last_attempt], ["最近成功", row.last_success], ["最近收录", row.last_new]]) {
@@ -254,19 +343,26 @@
     }
     function render() { renderList(); renderDetail(); }
 
-    async function load() {
-        if (loading) return false;
-        loading = true;
-        select("reload").disabled = true;
-        list.setAttribute("aria-busy", "true");
+    async function load(quiet = false) {
+        if (loading || (quiet && quietLoading)) return false;
+        if (quiet) {
+            quietLoading = true;
+        } else {
+            loading = true;
+            select("reload").disabled = true;
+            list.setAttribute("aria-busy", "true");
+        }
         try {
             const data = await api("/api/admin/sources");
+            if (quiet && (loading || view !== "fetch" || detail.contains(document.activeElement))) return false;
+            fetchQueue = data.fetchQueue || null;
             rows = data.items;
             plugins = new Map((data.plugins || []).map((p) => [p.id, p]));
             clearMismatch();
             render();
             return true;
         } catch (error) {
+            if (quiet) return false;
             report(error.message);
             if (!rows.length) {
                 list.replaceChildren(el("p", error.message, "list-message error-text"));
@@ -280,9 +376,13 @@
             }
             return false;
         } finally {
-            select("reload").disabled = false;
-            loading = false;
-            list.setAttribute("aria-busy", "false");
+            if (quiet) {
+                quietLoading = false;
+            } else {
+                loading = false;
+                select("reload").disabled = false;
+                list.setAttribute("aria-busy", "false");
+            }
         }
     }
 
@@ -325,6 +425,7 @@
         clearMismatch();
         render();
         if (focus) views.find((button) => button.dataset.view === view)?.focus();
+        if (next === "fetch") load(true);
     }
 
     function optionField(field, value) {
@@ -484,5 +585,8 @@
     });
     select("cancel-editor").addEventListener("click", () => { if (!saving) { closeEdit(); renderDetail(); focusHeading(); } });
     preview.addEventListener("click", runPreview);
+    setInterval(() => {
+        if (view === "fetch" && !document.hidden && !detail.contains(document.activeElement)) load(true);
+    }, 5000);
     load();
 })();
