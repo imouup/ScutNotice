@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN" class="uk-theme-zinc">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#fff">
+    <meta name="referrer" content="no-referrer">
+    <title>{{ source or 'RSS 预览' }} · 审问Notice</title>
+    <link rel="icon" href="/assets/icon/favicon.png">
+    <link rel="stylesheet" href="/assets/vendor/franken-ui/core.min.css">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/assets/appearance.js"></script>
+</head>
+<body class="directory">
+<main class="catalog-shell rss-preview">
+    <header class="rss-preview-header">
+        <div class="rss-preview-tools">
+            <a href="{{ url_for('home') }}" class="inline-link">← 订阅目录</a>
+            <div class="page-actions">
+                {% if rss_url %}<a href="{{ rss_url }}" class="uk-btn uk-btn-ghost">打开 RSS</a>{% endif %}
+                <button type="button" class="uk-btn uk-btn-ghost theme-toggle" data-theme-toggle aria-label="深色模式" aria-pressed="false" title="切换到深色模式" hidden>
+                    <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/vendor/lucide/theme-icons.svg#moon"></use></svg>
+                    <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/vendor/lucide/theme-icons.svg#sun"></use></svg>
+                </button>
+            </div>
+        </div>
+        <h1 class="display-title">{{ source or 'RSS 预览' }}</h1>
+        {% if label %}<p class="rss-preview-category">{{ label }}</p>{% endif %}
+    </header>
+    {% if error %}
+        <p class="muted">{{ error }}</p>
+    {% elif not cards %}
+        <p class="muted">这条订阅暂时没有通知。</p>
+    {% else %}
+        <ul class="notice-cards">
+            {% for card in cards %}
+            <li>
+                <article class="uk-card uk-card-body notice-card">
+                    <h2 class="uk-card-title">
+                        {% if card.href %}<a href="{{ card.href }}">{{ card.title }}</a>{% else %}{{ card.title }}{% endif %}
+                    </h2>
+                    {% if card.displayTime %}<time datetime="{{ card.stamp }}">{{ card.displayTime }}</time>{% endif %}
+                </article>
+            </li>
+            {% endfor %}
+        </ul>
+        {% if has_next or page > 1 %}
+        <nav class="rss-pages" aria-label="通知分页">
+            {% if page > 1 %}<a rel="prev" class="uk-btn uk-btn-ghost" href="{{ url_for('rss_preview', rss=rss_url, page=page-1) }}">上一页</a>{% endif %}
+            <span class="muted">第 {{ page }} 页</span>
+            {% if has_next %}<a rel="next" class="uk-btn uk-btn-ghost" href="{{ url_for('rss_preview', rss=rss_url, page=page+1) }}">下一页</a>{% endif %}
+        </nav>
+        {% endif %}
+    {% endif %}
+</main>
+<footer class="catalog-shell catalog-footer">
+    <a href="https://nyaku.moe/">Powered by love of izNyaku</a>
+</footer>
+</body>
+</html>

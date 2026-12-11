@@ -145,21 +145,30 @@
     highlightDirectory();
     filter();
 
-    get("/lastUpdated").then(({lastUpdated}) => {
-        const date = new Date(lastUpdated || NaN);
-        if (!Number.isFinite(date.getTime())) return;
-        const row = byId("last_update_time");
-        const time = row.querySelector("time");
-        time.dateTime = lastUpdated;
-        time.textContent = new Intl.DateTimeFormat("zh-CN", {
-            month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
-            timeZone: "Asia/Shanghai", hourCycle: "h23",
-        }).format(date);
-        row.title = "北京时间";
-        row.hidden = false;
-    }).catch(() => { /* The timestamp is optional. */ });
+    const timeFormat = new Intl.DateTimeFormat("zh-CN", {
+        month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+        timeZone: "Asia/Shanghai", hourCycle: "h23",
+    });
 
-    get("/api/v1/sources").then(({items}) => {
+    function renderTime(id, stamp) {
+        const row = byId(id), value = row.querySelector("time"), empty = row.querySelector("span");
+        const date = new Date(stamp || NaN);
+        const valid = Number.isFinite(date.getTime());
+        if (valid) {
+            value.dateTime = stamp;
+            value.textContent = timeFormat.format(date);
+        }
+        value.hidden = !valid;
+        if (empty) empty.hidden = valid;
+        row.title = "北京时间";
+        row.hidden = !valid && !empty;
+    }
+
+    get("/lastUpdated").then(({lastUpdated}) => renderTime("last_update_time", lastUpdated))
+        .catch(() => { /* The timestamp is optional. */ });
+
+    get("/api/v1/sources").then(({items, lastFetchAt}) => {
+        if (lastFetchAt !== undefined) renderTime("last-fetch-time", lastFetchAt);
         for (const source of items) {
             if (typeof source.name !== "string" || !Array.isArray(source.feeds)) continue;
             const subset = el("div");
@@ -173,7 +182,10 @@
                 const item = el("li");
                 const link = el("a", feed.name, "feed-link");
                 link.href = feed.url;
-                item.append(link);
+                const view = el("a", "查看", "view-feed uk-btn uk-btn-ghost");
+                view.href = "/preview?" + new URLSearchParams({rss: feed.url});
+                view.setAttribute("aria-label", `查看 ${source.name} · ${feed.name}`);
+                item.append(link, view);
                 addCopy(link);
                 list.append(item);
                 known.add(feed.url);

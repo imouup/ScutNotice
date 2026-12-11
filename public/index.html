@@ -16,9 +16,14 @@
 <a href="#catalog" class="skip-link">直接进入订阅目录</a>
 <main id="catalog" class="catalog-shell">
     <header class="catalog-intro">
-        <h1 class="display-title">审问Notice</h1>
+        <div>
+            <h1 class="display-title">审问Notice</h1>
+            <div class="catalog-times">
+                <p id="last-fetch-time" class="catalog-updated" hidden>最近抓取 <time></time><span>暂无记录</span></p>
+                <p id="last_update_time" class="catalog-updated" hidden>最近收录 <time></time></p>
+            </div>
+        </div>
         <div class="page-actions">
-            <p id="last_update_time" class="catalog-updated" hidden>最近收录 <time></time></p>
             <button type="button" class="uk-btn uk-btn-ghost theme-toggle" data-theme-toggle aria-label="深色模式" aria-pressed="false" title="切换到深色模式" hidden>
                 <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/vendor/lucide/theme-icons.svg#moon"></use></svg>
                 <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/assets/vendor/lucide/theme-icons.svg#sun"></use></svg>
@@ -55,22 +60,22 @@
                     <div id="academic-office" data-subgroup data-terms="教务通知">
                         <h3>教务通知</h3>
                         <ul class="feed-list uk-list">
-                            <li><a class="feed-link" href="/rss/jw/jw_0.rss">全部教务通知</a></li>
-                            <li><a class="feed-link" href="/rss/jw/jw_1.rss">选课</a></li>
-                            <li><a class="feed-link" href="/rss/jw/jw_2.rss">考试</a></li>
-                            <li><a class="feed-link" href="/rss/jw/jw_3.rss">实践</a></li>
-                            <li><a class="feed-link" href="/rss/jw/jw_4.rss">交流</a></li>
-                            <li><a class="feed-link" href="/rss/jw/jw_5.rss">教师</a></li>
-                            <li><a class="feed-link" href="/rss/jw/jw_6.rss">信息</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_0.rss">全部教务通知</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/jw/jw_0.rss" aria-label="查看 教务通知 · 全部教务通知">查看</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_1.rss">选课</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/jw/jw_1.rss" aria-label="查看 教务通知 · 选课">查看</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_2.rss">考试</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/jw/jw_2.rss" aria-label="查看 教务通知 · 考试">查看</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_3.rss">实践</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/jw/jw_3.rss" aria-label="查看 教务通知 · 实践">查看</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_4.rss">交流</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/jw/jw_4.rss" aria-label="查看 教务通知 · 交流">查看</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_5.rss">教师</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/jw/jw_5.rss" aria-label="查看 教务通知 · 教师">查看</a></li>
+                            <li><a class="feed-link" href="/rss/jw/jw_6.rss">信息</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/jw/jw_6.rss" aria-label="查看 教务通知 · 信息">查看</a></li>
                         </ul>
                     </div>
                     <div id="academic-schools" data-subgroup data-terms="学院通知">
                         <h3>学院通知</h3>
                         <ul class="feed-list uk-list">
-                            <li><a class="feed-link" href="/rss/xy/xy_0.rss">全部学院通知</a></li>
-                            <li><a class="feed-link" href="/rss/xy/xy_1.rss">选课</a></li>
-                            <li><a class="feed-link" href="/rss/xy/xy_2.rss">考试</a></li>
-                            <li><a class="feed-link" href="/rss/xy/xy_6.rss">信息</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_0.rss">全部学院通知</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/xy/xy_0.rss" aria-label="查看 学院通知 · 全部学院通知">查看</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_1.rss">选课</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/xy/xy_1.rss" aria-label="查看 学院通知 · 选课">查看</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_2.rss">考试</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/xy/xy_2.rss" aria-label="查看 学院通知 · 考试">查看</a></li>
+                            <li><a class="feed-link" href="/rss/xy/xy_6.rss">信息</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/xy/xy_6.rss" aria-label="查看 学院通知 · 信息">查看</a></li>
                         </ul>
                     </div>
                 </section>
@@ -78,12 +83,12 @@
                     <h2>统一门户</h2>
                     <div data-subgroup data-terms="">
                         <ul class="feed-list uk-list">
-                            <li><a class="feed-link" href="/rss/myscut_gw/myscut_gw_0.rss">公务通知</a></li>
-                            <li><a class="feed-link" href="/rss/myscut_sw/myscut_sw_0.rss">事务通知</a></li>
-                            <li><a class="feed-link" href="/rss/myscut_xs/myscut_xs_0.rss">学术通知</a></li>
-                            <li><a class="feed-link" href="/rss/myscut_xz/myscut_xz_0.rss">行政公文</a></li>
-                            <li><a class="feed-link" href="/rss/myscut_dw/myscut_dw_0.rss">党务公文</a></li>
-                            <li><a class="feed-link" href="/rss/myscut_news/myscut_news_0.rss">校园新闻</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_gw/myscut_gw_0.rss">公务通知</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/myscut_gw/myscut_gw_0.rss" aria-label="查看 公务通知">查看</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_sw/myscut_sw_0.rss">事务通知</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/myscut_sw/myscut_sw_0.rss" aria-label="查看 事务通知">查看</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_xs/myscut_xs_0.rss">学术通知</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/myscut_xs/myscut_xs_0.rss" aria-label="查看 学术通知">查看</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_xz/myscut_xz_0.rss">行政公文</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/myscut_xz/myscut_xz_0.rss" aria-label="查看 行政公文">查看</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_dw/myscut_dw_0.rss">党务公文</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/myscut_dw/myscut_dw_0.rss" aria-label="查看 党务公文">查看</a></li>
+                            <li><a class="feed-link" href="/rss/myscut_news/myscut_news_0.rss">校园新闻</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/myscut_news/myscut_news_0.rss" aria-label="查看 校园新闻">查看</a></li>
                         </ul>
                     </div>
                 </section>
@@ -91,7 +96,7 @@
                     <h2>校团委</h2>
                     <div data-subgroup data-terms="">
                         <ul class="feed-list uk-list">
-                            <li><a class="feed-link" href="/rss/youth/youth_0.rss">通知公告</a></li>
+                            <li><a class="feed-link" href="/rss/youth/youth_0.rss">通知公告</a><a class="view-feed uk-btn uk-btn-ghost" href="/preview?rss=/rss/youth/youth_0.rss" aria-label="查看 校团委 · 通知公告">查看</a></li>
                         </ul>
                     </div>
                 </section>

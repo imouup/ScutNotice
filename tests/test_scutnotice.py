@@ -121,6 +121,66 @@ class ServiceTests(unittest.TestCase):
                 with client.get("/") as home:
                     self.assertEqual(home.status_code, 200)
 
+    def test_rss_preview_links_match_all_legacy_links_without_javascript(self):
+        from re import findall
+        with self.client.get("/") as home:
+            feeds = findall(rb'class="feed-link" href="(/rss/[^"]+)"', home.data)
+            previews = findall(rb'href="/preview\?rss=(/rss/[^"]+)"', home.data)
+        self.assertEqual(previews, feeds)
+        self.assertEqual(len(previews), 18)
+        for path in previews:
+            with self.subTest(path=path):
+                page = self.client.get("/preview", query_string={"rss": path.decode()})
+                self.assertEqual(page.status_code, 200)
+                self.assertIn(b'href="' + path + b'"', page.data)
+
+    def test_rss_preview_shares_rss_filter_order_and_paging(self):
+        other = self.item("other", "非考试通知") | {"tag": "3"}
+        fixtures = [self.item(f"preview-{i:02}", f"考试通知 {i:02} A & B") for i in range(27)]
+        self.store.import_rows({"jw": [other, *fixtures]}, None)
+        path = "/rss/jw/jw_2.rss"
+        root = ElementTree.fromstring(self.client.get(path).data)
+        xml_titles = [node.text for node in root.findall("channel/item/title")]
+        first = self.client.get("/preview", query_string={"rss": path}).get_data(as_text=True)
+        second = self.client.get("/preview", query_string={"rss": "http://localhost" + path, "page": 2})
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(first.count('class="uk-card uk-card-body notice-card"'), 25)
+        self.assertIn(xml_titles[0].replace("&", "&amp;"), first)
+        self.assertNotIn("非考试通知", first)
+        self.assertIn('rel="next"', first)
+        self.assertEqual(second.data.count(b'class="uk-card uk-card-body notice-card"'), 2)
+        self.assertIn(xml_titles[-1].replace("&", "&amp;"), second.get_data(as_text=True))
+        self.assertNotIn(b'rel="next"', second.data)
+        self.assertEqual(self.client.get("/preview", query_string={"rss": path, "page": 0}).status_code, 400)
+        self.assertEqual(self.client.get("/preview", query_string={"rss": path, "page": 3}).status_code, 404)
+        self.assertEqual(self.client.get("/preview", query_string={"rss": path, "page": 21}).status_code, 400)
+
+    def test_rss_preview_rejects_outside_and_unknown_feeds(self):
+        for path in ("https://example.test/rss/jw/jw_0.rss", "//example.test/rss/jw/jw_0.rss",
+                     "/api/v1/notices", "/rss/jw/jw_0.rss?extra=true", ""):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get("/preview", query_string={"rss": path}).status_code, 400)
+        self.assertEqual(self.client.get("/preview", query_string={"rss": "/rss/jw/jw_99.rss"}).status_code, 404)
+
+    def test_public_last_fetch_updates_even_when_no_notice_is_added(self):
+        path = "/api/v1/sources"
+        self.assertIsNone(self.client.get(path).get_json()["lastFetchAt"])
+        self.store.configure("jw", "enable")
+        self.store.claim("running")
+        self.assertIsNone(self.client.get(path).get_json()["lastFetchAt"])
+        timestamp = "2026-12-11T04:20:00+00:00"
+        with patch("scutnotice.store.iso_now", return_value=timestamp):
+            self.store.finish("jw", "running", [])
+        self.assertEqual(self.client.get(path).get_json()["lastFetchAt"], timestamp)
+        self.assertIsNone(self.client.get("/lastUpdated").get_json()["lastUpdated"])
+        self.store.configure("jw", "refresh")
+        self.store.claim("failed")
+        later = "2026-12-11T05:20:00+00:00"
+        with patch("scutnotice.store.iso_now", return_value=later):
+            self.store.finish("jw", "failed", error="上游响应超时")
+        self.assertEqual(self.client.get(path).get_json()["lastFetchAt"], later)
+        self.assertIsNone(self.client.get("/lastUpdated").get_json()["lastUpdated"])
+
     def test_fetch_queue_tracks_the_scheduler_and_excludes_disabled_sources(self):
         path = "/api/admin/sources"
         self.assertEqual(self.client.get(path).status_code, 401)

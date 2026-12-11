@@ -233,6 +233,12 @@ class Store:
                               (SELECT last_new AS ts FROM sources
                                UNION ALL SELECT value AS ts FROM metadata WHERE key='legacy_updated')""").fetchone()[0]
 
+    def latest_fetch_at(self):
+        with self.db() as db:
+            return db.execute("""SELECT MAX(COALESCE(r.completed_at, s.last_success))
+                                 FROM sources s LEFT JOIN last_fetch_results r ON r.source_id=s.id
+                                 WHERE s.archived=0""").fetchone()[0]
+
     def notices(self, source_id=None, tag=None, limit=None, offset=0):
         # Archive unplugs a plugin, but keeps its original RSS link and history usable.
         where, params = [], []
