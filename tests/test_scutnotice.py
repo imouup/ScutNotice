@@ -100,8 +100,26 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(self.post("/jw", {"action": "archive"}).status_code, 409)
         self.assertEqual(self.post("/jw", {"action": "refresh"}).status_code, 409)
         self.assertEqual(self.client.post("/scut/edit_headers", json={}).status_code, 404)
-        no_admin = create_app(self.settings | {"admin_password": None}, self.store)
-        self.assertEqual(no_admin.test_client().get("/admin").status_code, 503)
+
+    def test_unconfigured_admin_has_utf8_page_and_json_api(self):
+        for password in (None, ""):
+            with self.subTest(password=password):
+                no_admin = create_app(self.settings | {"admin_password": password}, self.store)
+                client = no_admin.test_client()
+                page = client.get("/admin")
+                self.assertEqual(page.status_code, 503)
+                self.assertEqual(page.content_type, "text/html; charset=utf-8")
+                self.assertIn("管理后台未配置", page.get_data(as_text=True))
+                self.assertIn("SCUTNOTICE_ADMIN_PASSWORD", page.get_data(as_text=True))
+                self.assertEqual(page.headers["Cache-Control"], "no-store")
+                self.assertNotIn("WWW-Authenticate", page.headers)
+                api = client.get("/api/admin/sources")
+                self.assertEqual(api.status_code, 503)
+                self.assertEqual(api.get_json(), {"error": "管理员后台未配置"})
+                self.assertTrue(api.data.isascii())
+                self.assertEqual(client.get("/api/v1/sources").status_code, 200)
+                with client.get("/") as home:
+                    self.assertEqual(home.status_code, 200)
 
     def test_preview_is_authenticated_bounded_and_read_only(self):
         self.post("/jw", {"action": "enable"})

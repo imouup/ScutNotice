@@ -93,7 +93,9 @@ def create_app(settings=None, store=None, preview_fetch=None, registry=None):
 
     def authorize():
         if not settings["admin_password"]:
-            return error(503, "管理员后台未配置")
+            # Legacy clients may decode raw JSON bytes with a local code page.
+            return Response(json.dumps({"error": "管理员后台未配置"}, ensure_ascii=True),
+                            status=503, mimetype="application/json")
         auth = request.authorization
         if (not auth or auth.type != "basic"
                 or not compare_digest((auth.username or "").encode(), settings["admin_user"].encode())
@@ -179,6 +181,8 @@ def create_app(settings=None, store=None, preview_fetch=None, registry=None):
 
     @app.get("/admin")
     def admin():
+        if not settings["admin_password"]:
+            return render_template("admin_unconfigured.html"), 503
         if (denied := authorize()) is not None:
             return denied
         return render_template("admin.html")
