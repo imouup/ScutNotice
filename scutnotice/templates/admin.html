@@ -32,11 +32,12 @@
                 <ul class="uk-nav uk-nav-default">
                     <li class="uk-nav-header">管理目录</li>
                     <li class="uk-active"><button type="button" data-view="queue" aria-pressed="true" aria-controls="source-list">待处理 <span id="queue-count" class="uk-badge uk-badge-secondary" hidden></span></button></li>
+                    <li><button type="button" data-view="fetch" aria-pressed="false" aria-controls="source-detail">抓取队列</button></li>
                     <li><button type="button" data-view="all" aria-pressed="false" aria-controls="source-list">全部来源</button></li>
                 </ul>
             </nav>
             <div class="list-tools">
-                <h2>来源</h2>
+                <h2 id="source-list-heading">来源</h2>
                 <button type="button" id="reload" class="uk-btn uk-btn-ghost">刷新状态</button>
             </div>
             <div id="inventory-tools" class="work-search" hidden>

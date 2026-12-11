@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 from datetime import datetime
 from email.utils import format_datetime
 from hmac import compare_digest
@@ -15,10 +16,12 @@ from flask import Flask, Response, abort, jsonify, render_template, request, sen
 from werkzeug.exceptions import HTTPException
 
 from .source_plugins import LEGACY_KINDS, Registry, run_plugin, source_state
-from .sources import BUILTINS, TAG_NAMES, SourceError
+from .sources import BUILTINS, SHANGHAI, TAG_NAMES, SourceError
 from .store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
+FEED_LIMIT = 500
+PREVIEW_PAGE_SIZE = 25
 TAGS = {ident: tuple(str(tag) for tag in tags) for ident, _, _, _, tags, _ in BUILTINS}
 VALID_ACTIONS = {"enable", "pause", "archive", "restore", "refresh", "interval"}
 
@@ -66,6 +69,25 @@ def feed_xml(source, entries):
 def source_feeds(row):
     return ({tag: TAG_NAMES[tag] for tag in TAGS.get(row["id"], ("0",))}
             | json.loads(row.get("feed_tags", "{}")))
+
+
+def preview_card(entry):
+    # XML and HTML share the same entries; only web links are clickable in HTML.
+    try:
+        parsed = urlsplit(entry["url"])
+        href = entry["url"] if parsed.scheme in {"http", "https"} and parsed.hostname else None
+    except ValueError:
+        href = None
+    stamp = entry["publishedAt"]
+    display = None
+    if stamp:
+        try:
+            date = datetime.fromisoformat(stamp)
+            if date.tzinfo is not None:
+                display = date.astimezone(SHANGHAI).strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            pass
+    return {"title": entry["title"], "href": href, "stamp": stamp, "displayTime": display}
 
 
 def publish_source(row):
@@ -141,20 +163,61 @@ def create_app(settings=None, store=None, preview_fetch=None, registry=None):
     def legacy_update():
         return jsonify(lastUpdated=store.updated())
 
+    def feed_source(ident, ident_file, tag):
+        source = store.source(ident) if ident_file == ident else None
+        if not source:
+            abort(404)
+        label = source_feeds(source).get(tag)
+        if label is None:
+            abort(404)
+        return source, label
+
     @app.get("/rss/<ident>/<ident_file>_<tag>.rss")
     def rss(ident, ident_file, tag):
-        source = store.source(ident)
-        if not source or ident_file != ident or tag not in source_feeds(source):
-            abort(404)
-        entries = store.notices(ident, None if tag == "0" else tag, limit=500)
+        source, _ = feed_source(ident, ident_file, tag)
+        entries = store.notices(ident, None if tag == "0" else tag, limit=FEED_LIMIT)
         response = Response(feed_xml(source, entries), mimetype="application/rss+xml")
         response.headers["Cache-Control"] = "public, max-age=60"
         response.add_etag()
         return response.make_conditional(request)
 
+    @app.get("/preview")
+    def rss_preview():
+        raw = request.args.get("rss", "")
+        try:
+            parsed = urlsplit(raw)
+            own_host = parsed.scheme in {"http", "https"} and parsed.netloc.lower() == request.host.lower()
+            if parsed.query or parsed.fragment or ((parsed.scheme or parsed.netloc) and not own_host):
+                raise ValueError
+            endpoint, route = app.url_map.bind("").match(parsed.path, method="GET")
+            if endpoint != "rss" or not parsed.path.startswith("/rss/"):
+                raise ValueError
+            page = int(request.args.get("page", "1"))
+            offset = (page - 1) * PREVIEW_PAGE_SIZE
+            if not 0 <= offset < FEED_LIMIT:
+                raise ValueError
+        except (ValueError, HTTPException):
+            return render_template("rss_preview.html", error="请选择本站的 RSS 地址。"), 400
+        try:
+            source, label = feed_source(**route)
+        except HTTPException as exc:
+            if exc.code != 404:
+                raise
+            return render_template("rss_preview.html", error="没有这个 RSS 订阅。"), 404
+        tag = route["tag"]
+        rows = store.notices(source["id"], None if tag == "0" else tag,
+                             limit=min(PREVIEW_PAGE_SIZE + 1, FEED_LIMIT - offset), offset=offset)
+        if not rows and page > 1:
+            return render_template("rss_preview.html", error="没有这一页通知。"), 404
+        return render_template("rss_preview.html", source=source["label"], label=label,
+                               rss_url=url_for("rss", **route), page=page,
+                               has_next=len(rows) > PREVIEW_PAGE_SIZE,
+                               cards=[preview_card(row) for row in rows[:PREVIEW_PAGE_SIZE]])
+
     @app.get("/api/v1/sources")
     def public_sources():
-        resp = jsonify(items=[publish_source(row) for row in store.sources()])
+        resp = jsonify(items=[publish_source(row) for row in store.sources()],
+                       lastFetchAt=store.latest_fetch_at())
         resp.headers["Cache-Control"] = "public, max-age=60"
         return resp
 
@@ -191,10 +254,12 @@ def create_app(settings=None, store=None, preview_fetch=None, registry=None):
     def admin_sources():
         if (denied := authorize()) is not None:
             return denied
-        stored = store.sources(include_archived=True)
+        stored = store.admin_overview()
         snapshot = registry.snapshot(stored)
         configured = {row["id"] for row in stored}
-        rows = [row | {"configured": True} for row in stored]
+        for row in stored:
+            row["configured"] = True
+        rows = list(stored)
         for plugin in snapshot.values():
             if plugin.id in configured:
                 continue
@@ -202,11 +267,25 @@ def create_app(settings=None, store=None, preview_fetch=None, registry=None):
                          "options": "{}", "enabled": False, "builtin": False, "archived": False,
                          "configured": False, "interval_minutes": plugin.interval,
                          "claimed_until": None, "last_attempt": None, "last_success": None, "last_new": None,
-                         "last_count": None, "last_error": None})
+                         "last_count": None, "last_error": None, "lastFetch": None})
         for row in rows:
             row["pluginStatus"], row["pluginError"] = source_state(row, snapshot, settings)
             row["pluginId"] = row["id"]
-        return jsonify(items=rows, plugins=[plugin.metadata() for plugin in snapshot.values()],
+        now = time.time()
+        queue = {"running": [], "waiting": [], "scheduled": []}
+        # Stable sort keeps SQLite rowid order for ties, just like Store.claim().
+        for row in sorted(stored, key=lambda r: r["next_run"]):
+            if not row["enabled"] or row["archived"]:
+                continue
+            if (row["claimed_until"] or 0) > now:
+                queue["running"].append({"id": row["id"], "label": row["label"],
+                                         "startedAt": row["last_attempt"]})
+            elif row["pluginStatus"] == "ready":
+                group = "waiting" if row["next_run"] <= now else "scheduled"
+                queue[group].append({"id": row["id"], "label": row["label"],
+                                     "dueAt": row["next_run"] or None})
+        rows.sort(key=lambda row: (not bool(row["builtin"]), not row["configured"]))
+        return jsonify(items=rows, fetchQueue=queue, plugins=[plugin.metadata() for plugin in snapshot.values()],
                        pluginIssues=[{"id": ident, "error": message} for ident, message in registry.issues],
                        allowedUrls=settings["source_urls"])
 

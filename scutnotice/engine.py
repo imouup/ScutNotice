@@ -32,7 +32,7 @@ def tick(store, settings, fetch=None, registry=None):
     try:
         items = fetch(source, settings) if fetch else run_plugin(plugin, source, settings)
     except SourceError as exc:
-        error = str(exc)
+        error = str(exc) or "来源抓取失败"
     except (Exception, SystemExit) as exc:
         # Do not print exception bodies: requests often embeds URLs/proxy auth.
         name = type(exc).__name__
