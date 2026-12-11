@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN" class="uk-theme-zinc" data-page="admin">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#fff">
+    <title>管理后台未配置 · 审问Notice</title>
+    <link rel="icon" href="/assets/icon/favicon.png">
+    <link rel="stylesheet" href="/assets/vendor/franken-ui/core.min.css">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/assets/appearance.js"></script>
+</head>
+<body>
+<main class="work-shell">
+    <header class="work-intro">
+        <h1 class="display-title">管理后台未配置</h1>
+    </header>
+    <p>订阅目录仍可使用。如需启用后台，请在服务端设置 <code>SCUTNOTICE_ADMIN_PASSWORD</code>，然后重启服务。</p>
+    <p><a class="inline-link" href="{{ url_for('home') }}">返回订阅目录</a></p>
+</main>
+</body>
+</html>
